@@ -1,0 +1,2101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MystChannel 四方支付通道交互演示 · 三批 PMLBFT 流水线</title>
+  <link rel="stylesheet" href="assets/katex/katex.min.css" />
+  <script src="assets/katex/katex.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #dce3ec;
+      --border-strong: #c2cddb;
+      --ink: #1e293b;
+      --muted: #556578;
+      --navy: #2c3e66;
+      --teal: #176b64;
+      --teal-soft: #eaf5f3;
+      --red: #be3434;
+      --red-soft: #fef2f2;
+      --amber: #9a6028;
+      --amber-soft: #fdf6e3;
+      --p1: #5a833c; --p1-bg: #f5faf1;
+      --p2: #bd622e; --p2-bg: #fef7f2;
+      --p3: #397ba8; --p3-bg: #f2f8fd;
+      --p4: #744f8e; --p4-bg: #f8f4fc;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "SimSun", sans-serif;
+      font-size: 15.5px;
+      line-height: 1.45;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .app {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 8px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    /* ===== 1. Compact Single-Row Top Bar ===== */
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 13px;
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    @media (max-width: 1180px) { .topbar { flex-wrap: wrap; } }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .brand-tag {
+      background: var(--navy);
+      color: #fff;
+      font-family: "Times New Roman", Georgia, serif;
+      font-weight: 700;
+      font-size: 15px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      letter-spacing: 0.3px;
+      flex-shrink: 0;
+    }
+    .step-heading {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+    .step-badge {
+      font-family: "Times New Roman", serif;
+      font-weight: 700;
+      font-size: 14.5px;
+      color: var(--teal);
+      background: var(--teal-soft);
+      padding: 2px 8px;
+      border-radius: 99px;
+      flex-shrink: 0;
+    }
+    .step-title {
+      font-size: 17.5px;
+      font-weight: 700;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding-right: 4px;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+    }
+    .btn {
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+    .btn:hover:not(:disabled) { background: #eef3f8; border-color: #9cb0c7; }
+    .btn:disabled { opacity: 0.36; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
+    }
+    .btn-primary:hover:not(:disabled) { background: #223154; border-color: #223154; }
+
+    .seg {
+      display: inline-flex;
+      background: #edf1f6;
+      padding: 2px;
+      border-radius: 8px;
+      gap: 2px;
+    }
+    .seg button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+    .seg button.active {
+      background: #fff;
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+    .seg button.active-danger {
+      background: var(--red);
+      color: #fff;
+    }
+
+    /* Step Strip (12 steps) */
+    .dots-bar {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 5px;
+    }
+    @media (max-width: 1100px) {
+      .dots-bar { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    }
+    .dot-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 7px;
+      padding: 4px 4px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: all 0.14s ease;
+      font-family: inherit;
+    }
+    .dot-btn:hover { border-color: var(--navy); color: var(--ink); }
+    .dot-btn.done { background: #f2f8f7; border-color: #bcd9d4; color: var(--teal); }
+    .dot-btn.active {
+      background: var(--navy);
+      border-color: var(--navy);
+      color: #fff;
+      box-shadow: 0 2px 5px rgba(44, 62, 102, 0.22);
+    }
+    .dot-btn.active.punish-dot { background: var(--red); border-color: var(--red); }
+
+    /* ===== 2. Central Interactive Stage ===== */
+    .stage-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px 12px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* Blockchain Layer Strip */
+    .chain-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-soft);
+      transition: all 0.2s ease;
+    }
+    .chain-strip.chain-live { border-color: var(--teal); background: #f1f9f7; }
+    .chain-strip.chain-danger { border-color: var(--red); background: var(--red-soft); }
+
+    .chain-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--navy);
+      white-space: nowrap;
+    }
+    .chain-slots {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      flex: 1;
+    }
+    .chain-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 11px;
+      border-radius: 7px;
+      font-size: 14.5px;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      background: #fff;
+      color: var(--ink);
+    }
+    .chain-pill.new-tx {
+      border-color: var(--teal);
+      background: var(--teal);
+      color: #fff;
+      animation: popIn 0.3s ease;
+    }
+    .chain-pill.danger-tx {
+      border-color: var(--red);
+      background: var(--red);
+      color: #fff;
+      animation: popIn 0.3s ease;
+    }
+    .chain-pill.quiet {
+      border-style: dashed;
+      color: var(--muted);
+      background: transparent;
+      font-weight: 500;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.94); opacity: 0.45; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* Curved-Arc Message Layer (Dynamic Pixel SVG + Crisp HTML Pills) */
+    .bus-wrap {
+      width: 100%;
+      height: 108px;
+      position: relative;
+    }
+    .bus-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+    .bus-overlays {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .bus-pill {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 13px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1.6px solid var(--navy);
+      box-shadow: 0 2px 7px rgba(15, 23, 42, 0.08);
+      font-size: 15px;
+      color: var(--ink);
+      white-space: nowrap;
+      max-width: 96%;
+    }
+    .bus-omit-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 2px 9px;
+      border-radius: 6px;
+      background: var(--red-soft);
+      border: 1.3px solid #e2a3a3;
+      color: var(--red);
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 1px 4px rgba(190, 52, 52, 0.12);
+    }
+    .bus-privacy-bar {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      padding: 8px 20px;
+      border-radius: 9px;
+      background: #f8fafc;
+      border: 1.4px dashed #94a3b8;
+      color: #475569;
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    @keyframes dashMove { to { stroke-dashoffset: -24; } }
+    .dash-flow { animation: dashMove 1.15s linear infinite; }
+
+    /* 4 Parallel Participant Workbenches (Compact & Large Font!) */
+    .actors-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 11px;
+    }
+    @media (max-width: 960px) {
+      .actors-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .actor-card {
+      border: 1.8px solid var(--border);
+      border-radius: 11px;
+      background: var(--surface);
+      padding: 10px 12px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.2s ease, border-color 0.2s ease;
+      position: relative;
+    }
+    .actor-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+    }
+    .actor-card.dim {
+      opacity: 0.54;
+      background: #fafbfd;
+    }
+    .actor-card.dim:hover { opacity: 0.92; }
+    .actor-card.active-p1 { border-color: var(--p1); background: var(--p1-bg); box-shadow: 0 3px 12px rgba(90,131,60,0.11); }
+    .actor-card.active-p2 { border-color: var(--p2); background: var(--p2-bg); box-shadow: 0 3px 12px rgba(189,98,46,0.11); }
+    .actor-card.active-p3 { border-color: var(--p3); background: var(--p3-bg); box-shadow: 0 3px 12px rgba(57,123,168,0.11); }
+    .actor-card.active-p4 { border-color: var(--p4); background: var(--p4-bg); box-shadow: 0 3px 12px rgba(116,79,142,0.11); }
+    .actor-card.fault {
+      border-color: var(--red);
+      background: var(--red-soft);
+      opacity: 1;
+      box-shadow: 0 3px 12px rgba(190,52,52,0.12);
+    }
+
+    .actor-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .actor-id {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Times New Roman", Georgia, serif;
+      font-size: 18px;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .actor-name {
+      font-size: 17.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .role-pill {
+      font-size: 13px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 99px;
+      white-space: nowrap;
+    }
+
+    /* Balance readout */
+    .bal-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .bal-box.changed {
+      border-color: var(--teal);
+      background: #f5fbfa;
+      animation: popIn 0.3s ease;
+    }
+    .bal-box.overdraft {
+      border-color: var(--red);
+      background: #fff1f1;
+    }
+    .bal-label {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .bal-num {
+      font-size: 24px;
+      font-weight: 700;
+      font-family: "Times New Roman", Georgia, serif;
+      color: var(--ink);
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+    }
+    .delta-chip {
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 6px;
+      font-family: "Microsoft YaHei", sans-serif;
+    }
+    .delta-neg { background: #fdecec; color: var(--red); }
+    .delta-pos { background: #e8f6ee; color: #197a46; }
+    .delta-cand { background: var(--amber-soft); color: var(--amber); font-size: 12.5px; }
+
+    /* Amount stepper */
+    .amt-stepper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #fff;
+      border: 1.4px dashed var(--teal);
+      border-radius: 7px;
+      padding: 4px 9px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--teal);
+    }
+    .amt-stepper.overdraft {
+      border-color: var(--red);
+      color: var(--red);
+      background: #fff5f5;
+    }
+    .stepper-btns {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .step-mini {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid currentColor;
+      background: #fff;
+      color: inherit;
+      font-weight: 700;
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .step-mini:hover { background: var(--teal); color: #fff; border-color: var(--teal); }
+    .amt-stepper.overdraft .step-mini:hover { background: var(--red); color: #fff; border-color: var(--red); }
+
+    /* Operation Block inside Card */
+    .op-block {
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1;
+    }
+    .fn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .fn-chip {
+      font-family: "Times New Roman", Georgia, serif;
+      font-weight: 700;
+      font-size: 14.5px;
+      color: var(--navy);
+      background: #e9eff8;
+      padding: 1px 8px;
+      border-radius: 5px;
+    }
+    .new-tag {
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--teal);
+      color: #fff;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .new-tag.danger { background: var(--red); }
+    .op-line {
+      font-size: 15px;
+      color: var(--ink);
+      line-height: 1.42;
+    }
+    .op-output {
+      font-size: 15.5px;
+      color: var(--navy);
+      background: #f8fafc;
+      border-left: 3px solid var(--teal);
+      padding: 5px 8px;
+      border-radius: 0 5px 5px 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+    .actor-card.fault .op-output { border-left-color: var(--red); }
+
+    .card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      font-size: 13.5px;
+      color: var(--teal);
+      font-weight: 600;
+    }
+
+    /* ===== 3. Bottom Permanent Original Pipeline ===== */
+    .pipe-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 14px 10px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .pipe-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .pipe-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .pipe-state-chip {
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 99px;
+      background: #edf2f7;
+      color: var(--muted);
+    }
+    .pipe-state-chip.moving {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border: 1px solid #a8d5ce;
+    }
+    .pipe-note {
+      font-size: 14.5px;
+      color: var(--muted);
+    }
+
+    .pipe-viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1680 / 438;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .pipe-viewport img {
+      position: absolute;
+      left: 0;
+      top: -6.8%;
+      width: 100%;
+      height: 108.2%;
+      display: block;
+      user-select: none;
+      pointer-events: none;
+    }
+    .pipe-dim-all {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.56);
+      transition: opacity 0.3s ease;
+      pointer-events: none;
+    }
+    .pipe-mask-future {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: 0;
+      background: rgba(248, 250, 252, 0.80);
+      border-left: 2px dashed #94a6b8;
+      transition: left 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      pointer-events: none;
+    }
+    .pipe-hi-box {
+      position: absolute;
+      top: 21.5%;
+      bottom: 24%;
+      border: 3px solid var(--teal);
+      background: rgba(23, 107, 100, 0.085);
+      border-radius: 7px;
+      box-shadow: 0 0 0 3px rgba(23, 107, 100, 0.12);
+      transition: left 0.4s cubic-bezier(0.22, 1, 0.36, 1), width 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      pointer-events: none;
+    }
+    .pipe-hotspot {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .pipe-hotspot:hover { background: rgba(44, 62, 102, 0.045); }
+
+    /* ===== Slide-over Formula Drawer ===== */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.28);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 40;
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(580px, 94vw);
+      background: #fff;
+      border-left: 1px solid var(--border);
+      box-shadow: -8px 0 32px rgba(15, 23, 42, 0.14);
+      transform: translateX(100%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface-soft);
+    }
+    .drawer-body {
+      padding: 16px 18px 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .alg-box {
+      border: 1.6px dashed #8395a5;
+      border-radius: 6px;
+      padding: 12px 15px;
+      background: #fff;
+    }
+    .alg-box.plain {
+      border: 0;
+      border-left: 3px solid #9db0c4;
+      border-radius: 0 6px 6px 0;
+      background: #f7f9fb;
+    }
+    .alg-box.warn {
+      border: 1.6px dashed var(--red);
+      background: var(--red-soft);
+    }
+    .alg-box h4 {
+      font-family: "Times New Roman", "SimSun", serif;
+      font-size: 17px;
+      font-weight: 700;
+      color: #263d54;
+      margin-bottom: 7px;
+    }
+    .alg-eq {
+      font-size: 18px;
+      margin: 6px 0;
+      overflow-x: auto;
+      padding: 2px 0;
+    }
+    .alg-note {
+      font-size: 14.5px;
+      color: var(--muted);
+      margin-top: 6px;
+      line-height: 1.5;
+    }
+
+    .katex { font-size: 1.03em; }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- 1. Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-tag">MystChannel</span>
+        <div class="step-heading">
+          <span id="step-badge" class="step-badge">1 / 12</span>
+          <h1 id="step-title" class="step-title"></h1>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="btn-prev" class="btn" onclick="prevStep()">← 上一步</button>
+        <button id="btn-next" class="btn btn-primary" onclick="nextStep()">下一步 →</button>
+        <button id="btn-play" class="btn" onclick="togglePlay()">▶ 自动</button>
+        <button class="btn" onclick="resetAll()">重置</button>
+
+        <div class="seg" title="切换结尾分支">
+          <button id="b-close" class="active" onclick="setBranch('close')">正常关闭</button>
+          <button id="b-punish" onclick="setBranch('punish')">恶意惩罚</button>
+        </div>
+
+        <div class="seg" title="切换观察视角">
+          <button id="v-god" class="active" onclick="setView('god')">内部视角</button>
+          <button id="v-chain" onclick="setView('chain')">链上视角</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Compact 12-Step Navigation Strip -->
+    <nav id="dots-bar" class="dots-bar"></nav>
+
+    <!-- 2. Central Interactive Stage -->
+    <main class="stage-wrap">
+      <!-- Top Blockchain Strip -->
+      <div id="chain-strip" class="chain-strip">
+        <div class="chain-title">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="color:var(--navy);flex-shrink:0"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4.5a2 2 0 0 1 2 2V14"/><path d="M14 17.5H9.5a2 2 0 0 1-2-2V10"/></svg>
+          <span>区块链账本</span>
+          <span class="katex-inline" data-tex="\mathcal B"></span>
+        </div>
+        <div id="chain-slots" class="chain-slots"></div>
+      </div>
+
+      <!-- Curved-Arc Message Propagation Layer -->
+      <div id="bus-wrap" class="bus-wrap">
+        <svg id="bus-svg" class="bus-svg"></svg>
+        <div id="bus-overlays" class="bus-overlays"></div>
+      </div>
+
+      <!-- 4 Parallel Participant Workbenches -->
+      <div id="actors-grid" class="actors-grid"></div>
+    </main>
+
+    <!-- 3. Bottom Permanent Original Pipeline -->
+    <section class="pipe-panel">
+      <div class="pipe-head">
+        <div class="pipe-title">
+          <span>PMLBFT 流水线</span>
+          <span id="pipe-chip" class="pipe-state-chip"></span>
+        </div>
+        <div id="pipe-note" class="pipe-note"></div>
+      </div>
+
+      <div class="pipe-viewport" id="pipe-viewport">
+        <img src="assets/three-round-payments.png" alt="Pipelined Multi-Leader BFT" />
+        <div id="pipe-hi" class="pipe-hi-box"></div>
+        <!-- Clickable Stage Hotspots aligned to all 3 rounds -->
+        <div class="pipe-hotspot" style="left:6.4%;width:8.4%" title="Round 1 提案广播" onclick="jumpStep(3)"></div>
+        <div class="pipe-hotspot" style="left:14.8%;width:13.7%" title="Round 1 排序与投票" onclick="jumpStep(4)"></div>
+        <div class="pipe-hotspot" style="left:28.5%;width:9.0%" title="Round 2 并发提案" onclick="jumpStep(5)"></div>
+        <div class="pipe-hotspot" style="left:37.5%;width:7.6%" title="聚合第 1 批并签第 2 批" onclick="jumpStep(6)"></div>
+        <div class="pipe-hotspot" style="left:45.1%;width:28.4%" title="投第 2 批 + 发第 3 批 + 提交第 1 批" onclick="jumpStep(7)"></div>
+        <div class="pipe-hotspot" style="left:73.5%;width:24.5%" title="投第 3 批 + 提交第 2 批" onclick="jumpStep(8)"></div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Slide-over Formula Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" onclick="closeDrawer()"></div>
+  <aside id="drawer" class="drawer">
+    <div class="drawer-head">
+      <div>
+        <div id="drawer-sub" style="font-size:13.5px;color:var(--teal);font-weight:700"></div>
+        <h3 id="drawer-title" style="font-size:19px;font-weight:700;color:var(--ink);margin-top:2px"></h3>
+      </div>
+      <button class="btn" onclick="closeDrawer()">✕ 关闭</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <script>
+    const ACTORS = [
+      { id: 1, name: '品牌商', sym: 'P_1', color: '#5a833c', cls: 'active-p1' },
+      { id: 2, name: '代工厂', sym: 'P_2', color: '#bd622e', cls: 'active-p2' },
+      { id: 3, name: '分销商', sym: 'P_3', color: '#397ba8', cls: 'active-p3' },
+      { id: 4, name: '物流商', sym: 'P_4', color: '#744f8e', cls: 'active-p4' },
+    ];
+
+    // Live adjustable amounts across ALL 3 rounds!
+    // Allowing m1 up to 10 lets user test "P1 spends all 10 in Round 1 -> Round 2 NIZK overdraft rejection"!
+    const state = {
+      step: 0,
+      branch: 'close', // 'close' | 'punish'
+      view: 'god',     // 'god' | 'chain'
+      m1: 3,           // Round 1: P1 -> P2 (Tx_k)
+      m2: 2,           // Round 2: P1 -> P2 (Tx_{k+1})
+      m3: 4,           // Round 2: P3 -> P4 (Tx_{k+2})
+      m4: 2,           // Round 3: P2 -> P1 (Tx_{k+3})
+      m5: 1,           // Round 3: P3 -> P4 (Tx_{k+4})
+      timer: null,
+      drawerActor: null,
+    };
+
+    function tex(math) {
+      try {
+        return katex.renderToString(math, { throwOnError: false, strict: 'ignore' });
+      } catch (e) {
+        return math;
+      }
+    }
+
+    function rich(str) {
+      if (!str) return '';
+      return String(str).replace(/\$([^$]+)\$/g, (_, m) => tex(m));
+    }
+
+    function changeAmt(key, delta) {
+      state[key] = Math.max(1, Math.min(10, state[key] + delta));
+      render();
+      if (state.drawerActor) openDrawer(state.drawerActor);
+    }
+
+    function computeBalances() {
+      const { m1, m2, m3, m4, m5 } = state;
+      const b0 = [10, 10, 10, 10];
+      const b1 = [10 - m1, 10 + m1, 10, 10];
+
+      // Check whether P1 has enough balance left for Round 2 (Tx_{k+1})
+      const p1Over = (b1[0] - m2) < 0;
+      const effM2 = p1Over ? 0 : m2;
+      const b2 = [b1[0] - effM2, b1[1] + effM2, 10 - m3, 10 + m3];
+
+      // Check whether P3 has enough balance left for Round 3 (Tx_{k+4})
+      const p3Over = (b2[2] - m5) < 0;
+      const effM5 = p3Over ? 0 : m5;
+      const effM4 = Math.min(m4, b2[1]);
+      const b3 = [b2[0] + effM4, b2[1] - effM4, b2[2] - effM5, b2[3] + effM5];
+
+      return { b0, b1, b2, b3, p1Over, p3Over, effM2, effM4, effM5 };
+    }
+
+    function getSteps() {
+      const { b0, b1, b2, b3, p1Over, p3Over, effM2, effM4, effM5 } = computeBalances();
+      const { m1, m2, m3, m4, m5 } = state;
+
+      const common = [
+        // 0: Create - Exchange & PreSign
+        {
+          short: '01 开启预签',
+          title: '通道开启（一）：互换存款证明并预签退出交易',
+          chainMode: 'idle',
+          chainItems: [
+            { text: '尚未上链 · 等待全员验完退出预签名', cls: 'quiet' },
+          ],
+          bus: { mode: 'all-to-all', senders: [1, 2, 3, 4], labelTex: String.raw`\mathrm{Tx}_{P_i},\ \mathrm{Tx}_c.\widehat\sigma_i`, color: '#397ba8', dashed: true },
+          pipe: { dimAll: true, revealEnd: 0.062, hi: null, chip: '未启动', note: '开启阶段在 Pre-prepare 之前，先备齐退出预签名再上链锁资。' },
+          actors: [1, 2, 3, 4].map(i => ({
+            active: true,
+            role: '协同开启',
+            bal: b0[i - 1],
+            delta: 0,
+            changed: false,
+            fn: String.raw`$\mathrm{Commit}$ · $\mathrm{BRAS.PreSign}$`,
+            isNew: true,
+            line: '承诺存款 10，构造三笔模板并预签提交交易',
+            outTex: String.raw`\mathrm{Tx}_{P_${i}},\ [\mathrm{Tx}_f],[\mathrm{Tx}_c],[\mathrm{Tx}_s],\ \mathrm{Tx}_c.\widehat\sigma_${i}`,
+            formulas: [
+              {
+                title: String.raw`$\mathrm{Commit}$ / $\mathrm{P}_{\mathrm{NIZK}}$（存款承诺）`,
+                eqs: [
+                  String.raw`C(bal_{P_${i}})\leftarrow\mathrm{Commit}(10)`,
+                  String.raw`\pi_{P_${i}}\leftarrow\mathrm{P}_{\mathrm{NIZK}}\{C(bal_{P_${i}})\mid C(bal_{P_${i}})\leftarrow\mathrm{Commit}(10)\land 10>0\}`,
+                  String.raw`\mathrm{Tx}_{P_${i}}=\{\mathrm{Tx}_{P_${i}}.id,\ C(bal_{P_${i}}),\ \pi_{P_${i}}\}`
+                ],
+                note: '四人各自公布存款承诺与正余额证明，明文仍由本地开启值掌控。'
+              },
+              {
+                title: String.raw`构造交易体 · $\mathrm{BRAS.KeyGen}$ / $\mathrm{Sign}$`,
+                plain: true,
+                eqs: [
+                  String.raw`[\mathrm{Tx}_f]\leftarrow\{\mathrm{Tx}_{P_j}.id\}_{j=1}^{4},\quad [\mathrm{Tx}_s]\leftarrow\mathrm{Tx}_c.id`,
+                  String.raw`s_${i}\overset{\$}{\leftarrow}\mathbb{Z}_N,\quad pk_${i}=g_1^{s_${i}},\quad sk_${i}=g_2^{s_${i}}`,
+                  String.raw`[\mathrm{Tx}_s].\sigma_${i}\leftarrow\mathrm{Sign}(sk_${i},[\mathrm{Tx}_s])`
+                ],
+                note: String.raw`四名成员公钥组成共同环 $\mathcal{Y}=\{pk_1,pk_2,pk_3,pk_4\}$。`
+              },
+              {
+                title: String.raw`$\mathrm{BRAS.PreSign}$（预签提交交易）`,
+                eqs: [
+                  String.raw`\mathrm{Tx}_c.\widehat\sigma_${i}\leftarrow\mathrm{BRAS.PreSign}(\mathcal{Y},sk_${i},Y_${i},[\mathrm{Tx}_c])`
+                ],
+                note: String.raw`互相留存预签名：若日后有人发布旧版提交交易，他人即可提取其见证 $y_i$ 触发惩罚。`
+              }
+            ]
+          }))
+        },
+
+        // 1: Create - Verify & Fund Tx_f
+        {
+          short: '02 锁资上链',
+          title: String.raw`通道开启（二）：验签通过，$\mathrm{Tx}_f$ 上链锁定 40 币`,
+          chainMode: 'live',
+          chainItems: [
+            { text: String.raw`区块 #101：$\mathrm{Tx}_f$ 确认（4 人各锁 10 = 40 币）`, cls: 'new-tx' },
+            { text: String.raw`初态 $ID.st_0$ 确立`, cls: '' }
+          ],
+          bus: { mode: 'up-chain', senders: [1, 2, 3, 4], labelTex: String.raw`\text{上链至 }\mathcal B:\ (\mathrm{CREATE\text{-}INFO},\ ID,\ \mathrm{Tx}_f)`, color: '#176b64', dashed: false },
+          pipe: { dimAll: true, revealEnd: 0.062, hi: null, chip: '就绪', note: String.raw`共同资金交易 $\mathrm{Tx}_f$ 已上链确认，后续三批支付全程链下执行。` },
+          actors: [1, 2, 3, 4].map(i => ({
+            active: true,
+            role: '验签 / 上链',
+            bal: b0[i - 1],
+            delta: 0,
+            changed: true,
+            statusLabel: '锁资生效',
+            fn: String.raw`$\mathrm{BRAS.PreVerify}$ · $\mathrm{Sign}$`,
+            isNew: true,
+            line: '验收他人预签名无误，签署资金交易上链',
+            outTex: String.raw`\mathrm{Tx}_f\ \text{上链},\quad ID.st_0=(10,10,10,10)`,
+            formulas: [
+              {
+                title: String.raw`$\mathrm{BRAS.PreVerify}$（验收退出预签名）`,
+                eqs: [
+                  String.raw`\mathrm{BRAS.PreVerify}(\mathcal{Y},[\mathrm{Tx}_c],Y_j,\mathrm{Tx}_c.\widehat\sigma_j)\overset{?}{=}1,\quad j\in\{1,2,3,4\}`
+                ],
+                note: '任一预签名不通过即停止开启，确保锁资前退出机制完备。'
+              },
+              {
+                title: String.raw`$\mathrm{Sign}$ 与上链锁资`,
+                plain: true,
+                eqs: [
+                  String.raw`[\mathrm{Tx}_f].\sigma_${i}\leftarrow\mathrm{Sign}(sk_${i},[\mathrm{Tx}_f])`,
+                  String.raw`\mathrm{Tx}_f\ \mathrm{accepted}:\quad 10+10+10+10=40`,
+                  String.raw`ID.st_0=\{C(bal_{P_j})\}_{j=1}^{4},\quad bal_{P_${i}}=10`
+                ],
+                note: '链上只锁定总额 40 的多签输出，具体分配保存在链下通道状态中。'
+              }
+            ]
+          }))
+        },
+
+        // 2: Round 1 - Pairwise STATEGEN (P1 -> P2)
+        {
+          short: '03 第1批生成',
+          title: `第 1 批生成：$P_1$ 向 $P_2$ 付 ${m1} 币代工费（$\\mathrm{Tx}_k$）`,
+          chainMode: 'idle',
+          chainItems: [
+            { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币锁定）`, cls: '' },
+            { text: '纯链下 · 链上 0 新交易', cls: 'quiet' }
+          ],
+          bus: { mode: 'p2p', from: 1, to: 2, labelTex: String.raw`\mathrm{UPDATE\text{-}REQ}\big(C(m^{(k)}),\,\pi_1^{(k)},\,Y_1\big)`, color: '#5a833c', dashed: true },
+          pipe: { dimAll: true, revealEnd: 0.062, hi: null, chip: '双边协商', note: String.raw`仅 $P_1$ 与 $P_2$ 点对点生成 $\mathrm{Tx}_k$，$P_3, P_4$ 尚未收到广播。` },
+          actors: [
+            {
+              active: true,
+              role: `付款方（付 ${m1}）`,
+              bal: b0[0],
+              delta: -m1,
+              isCandidate: true,
+              changed: true,
+              stepper: { key: 'm1', label: '代工费', val: m1 },
+              fn: String.raw`$\mathrm{Commit}$ · $\mathrm{P}_{\mathrm{NIZK}}$`,
+              isNew: true,
+              line: String.raw`生成扣款承诺与非负证明，私发 $P_2$` + (m1 === 10 ? '（余额已用尽）' : ''),
+              outTex: String.raw`C(m^{(k)}),\ C'(bal_{P_1}),\ \pi_1^{(k)}`,
+              formulas: [
+                {
+                  title: String.raw`$P_1$　$\mathrm{Commit}$ / $\mathrm{P}_{\mathrm{NIZK}}$（扣款与非负证明）`,
+                  eqs: [
+                    String.raw`r^{(k)}\overset{\$}{\leftarrow}\mathbb{Z}_N,\quad C(m^{(k)})\leftarrow\mathrm{Commit}(${m1},r^{(k)})`,
+                    String.raw`C'(bal_{P_1})\leftarrow\mathrm{Commit}(10-${m1})`,
+                    String.raw`\pi_1^{(k)}\leftarrow\mathrm{P}_{\mathrm{NIZK}}\{C'(bal_{P_1})\mid 10-${m1}\ge 0\}`,
+                    String.raw`\pi_{i^*}^{\mathrm{amt}}\leftarrow\mathrm{P}_{\mathrm{NIZK}}\{(C(m^{(k)}),r^{(k)})\mid ${m1}>0\}`
+                  ],
+                  note: `扣后候选余额为 ${10 - m1}；若一次付完 10 币，则第 2 批再次付款时无法通过非负证明。`
+                }
+              ]
+            },
+            {
+              active: true,
+              role: '收款 / 预签',
+              bal: b0[1],
+              delta: +m1,
+              isCandidate: true,
+              changed: true,
+              fn: String.raw`$\mathrm{Ver}_{\mathrm{NIZK}}$ · $\mathrm{BRAS.PreSign}$`,
+              isNew: true,
+              line: '验非负证明，同态加款并生成盲环预签名',
+              outTex: String.raw`\mathrm{Tx}_k=\langle C(m^{(k)}),\pi_1^{(k)}\rangle,\ \widehat\sigma_k`,
+              formulas: [
+                {
+                  title: String.raw`$\mathrm{Ver}_{\mathrm{NIZK}}$ 与同态收款承诺`,
+                  plain: true,
+                  eqs: [
+                    String.raw`\mathrm{Ver}_{\mathrm{NIZK}}(\pi_1^{(k)},C'(bal_{P_1}))\overset{?}{=}1`,
+                    String.raw`C'(bal_{P_2})=C(bal_{P_2})+C(m^{(k)})\quad(\text{候选 }${10 + m1})`,
+                    String.raw`\mathrm{Tx}_k=\langle C(m^{(k)}),\pi_1^{(k)}\rangle`
+                  ],
+                  note: '收款方通过群加法即可更新自己的余额承诺。'
+                },
+                {
+                  title: String.raw`$P_2$　$\mathrm{BRAS.PreSign}$（盲环适配器预签名）`,
+                  eqs: [
+                    String.raw`\widehat\sigma_k\leftarrow\mathrm{BRAS.PreSign}(\mathcal{Y},sk_2,Y_1,\mathrm{Tx}_k)`,
+                    String.raw`f_2=1,\ f_\ell=0\ (\ell\ne 2),\ C_\ell=(pk_\ell/U_0)^{f_\ell}h_1^{x_\ell}`,
+                    String.raw`\widetilde S_1=h_2^x sk_2\Big(u\prod_{\ell=1}^{k}u_\ell^{m_\ell}\Big)^{r_2},\ S_2=g_1^{r_2},\ \widetilde S_3=Y_1^{r_2}`
+                  ],
+                  note: String.raw`通过环分量隐藏签名者位 $f_2=1$，其余成员验签时无法得知收款方身份。`
+                }
+              ]
+            },
+            {
+              active: false,
+              role: '未参与',
+              bal: b0[2],
+              delta: 0,
+              fn: '无操作',
+              line: '未参与本笔交易，等待提案广播',
+              outTex: String.raw`\text{保持 }ID.st_0`,
+              formulas: [{ title: String.raw`$P_3$ 本地状态`, plain: true, eqs: [String.raw`ID.st = ID.st_0,\quad bal_{P_3}=10`], note: String.raw`本步仅 $P_1$ 与 $P_2$ 协商，$P_3$ 保持原状态。` }]
+            },
+            {
+              active: false,
+              role: '未参与',
+              bal: b0[3],
+              delta: 0,
+              fn: '无操作',
+              line: '未参与本笔交易，等待提案广播',
+              outTex: String.raw`\text{保持 }ID.st_0`,
+              formulas: [{ title: String.raw`$P_4$ 本地状态`, plain: true, eqs: [String.raw`ID.st = ID.st_0,\quad bal_{P_4}=10`], note: String.raw`本步仅 $P_1$ 与 $P_2$ 协商，$P_4$ 保持原状态。` }]
+            }
+          ]
+        },
+
+        // 3: Round 1 - Pre-prepare Broadcast
+        {
+          short: '04 第1批广播',
+          title: String.raw`第 1 批广播：$P_2$ 向其余三方广播提案 $\mathrm{Tx}_k$`,
+          chainMode: 'idle',
+          chainItems: [
+            { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币锁定）`, cls: '' },
+            { text: '纯链下 · Round 1 Pre-prepare', cls: 'quiet' }
+          ],
+          bus: { mode: 'broadcast', from: 2, to: [1, 3, 4], labelTex: String.raw`P_2\to\{P_1,P_3,P_4\}:\ (\mathrm{UPDATE},\ \mathrm{Tx}_k,\ \widehat\sigma_k,\ ID.st_0,\ sn)`, color: '#bd622e', dashed: true },
+          pipe: { dimAll: false, revealEnd: 0.148, hi: [0.064, 0.148], chip: '第 1 批 · Pre-prepare', note: String.raw`$P_2$ 扇出橙色虚线广播 $\mathrm{Tx}_k$，启动 Round 1。` },
+          actors: [1, 2, 3, 4].map(i => ({
+            active: true,
+            role: i === 2 ? '提案广播' : '接收提案',
+            bal: b0[i - 1],
+            delta: i === 1 ? -m1 : (i === 2 ? +m1 : 0),
+            isCandidate: i <= 2,
+            changed: i !== 2,
+            fn: i === 2 ? String.raw`$\mathrm{PMLBFT.PreP}$` : '接收提案',
+            isNew: true,
+            line: i === 2 ? '向其余三方广播带盲环预签名的提案' : '收到金额承诺与盲环预签名（未知明文）',
+            outTex: String.raw`(\mathrm{Tx}_k,\ \widehat\sigma_k,\ ID.st_0,\ \mathrm{Tx}_k.sn)`,
+            formulas: [
+              {
+                title: i === 2 ? String.raw`$P_2$　$\mathrm{PMLBFT.PreP}$（广播提案）` : `$P_${i}$　接收广播载荷`,
+                plain: i !== 2,
+                eqs: [
+                  String.raw`\mathrm{PMLBFT.PreP}(\mathrm{Tx}_k)\longrightarrow(\mathrm{UPDATE},\mathrm{Tx}_k,ID,\widehat\sigma_k,ID.st_0,\mathrm{Tx}_k.sn)`
+                ],
+                note: String.raw`对应流水线第 1 列左段：$P_2$ 扇出至 $P_1, P_3, P_4$。`
+              }
+            ]
+          }))
+        },
+
+        // 4: Round 1 - Verify, Order & Prepare Votes
+        {
+          short: '05 第1批投票',
+          title: String.raw`第 1 批投票：全员验签 $\mathrm{Tx}_k$、排序并互投 $\delta_i^e$`,
+          chainMode: 'idle',
+          chainItems: [
+            { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币锁定）`, cls: '' },
+            { text: '纯链下 · Round 1 Prepare 互投', cls: 'quiet' }
+          ],
+          bus: { mode: 'all-to-all', senders: [1, 2, 3, 4], labelTex: String.raw`\text{四方互投 }:\ \langle\{\mathrm{Tx}_k\},\ ID.st',\ \delta_i^{e}\rangle`, color: '#397ba8', dashed: false },
+          pipe: { dimAll: false, revealEnd: 0.285, hi: [0.148, 0.285], chip: '第 1 批 · Prepare', note: '全员完成 Order & Sign 并互投四色准备票，下一拍重叠发起第 2 批。' },
+          actors: [1, 2, 3, 4].map(i => ({
+            active: true,
+            role: '验签 / 投票',
+            bal: b0[i - 1],
+            delta: i === 1 ? -m1 : (i === 2 ? +m1 : 0),
+            isCandidate: i <= 2,
+            changed: false,
+            fn: String.raw`$\mathrm{PreVerify}$ · $\mathrm{Order}$ · $\mathrm{MulSig}$`,
+            isNew: true,
+            line: '配对验签通过 → 排序成批 → 互投准备票',
+            outTex: String.raw`\mathrm{P}_i^{e}=\langle\mathrm{Tx}_k\rangle,\quad \delta_${i}^{e}=H_0(m_e)^{sk_${i},\mathrm{MS}}`,
+            formulas: [
+              {
+                title: String.raw`$\mathrm{BRAS.PreVerify}$（全员配对验签）`,
+                eqs: [
+                  String.raw`(ID.st)_{P_2}\overset{?}{=}(ID.st)_{P_${i}},\quad \mathrm{Ver}_{\mathrm{NIZK}}(\pi_1^{(k)},C'(bal_{P_1}))\overset{?}{=}1`,
+                  String.raw`e(C_\ell,C_\ell)\overset{?}{=}e(h_1,\pi_\ell)\,e(C_\ell,pk_\ell/U_0),\quad \ell=1,\dots,4`,
+                  String.raw`e(\widetilde S_1,g_1)\overset{?}{=}e\!\Big(S_2,u\prod_{\ell=1}^{k}u_\ell^{m_\ell}\Big)\cdot e(g_2,U_0C)`
+                ],
+                note: '仅凭公开参数与环表即可验签，无需获知明文金额与签名者。'
+              },
+              {
+                title: String.raw`$\mathrm{PMLBFT.Pre}$ / $\mathrm{Order}$ / $\mathrm{MulSig}$`,
+                plain: true,
+                eqs: [
+                  String.raw`\mathrm{P}_${i}^{e}=\langle\mathrm{Tx}_k\rangle,\quad m_e:=(\mathrm{P}_${i}^{e},ID.st')`,
+                  String.raw`\delta_${i}^{e}=H_0(m_e)^{sk_${i},\mathrm{MS}}`
+                ],
+                note: String.raw`生成可聚合多签份额 $\delta_i^e$ 并全通道广播。`
+              }
+            ]
+          }))
+        },
+
+        // 5: Round 2 - Concurrent Proposals (Overlap with Round 1 Prepare!)
+        {
+          short: '06 第2批并发',
+          title: `第 2 批并发：$P_1\\to P_2$（付 ${m2}）$\\parallel$ $P_3\\to P_4$（付 ${m3}）`,
+          chainMode: p1Over ? 'danger' : 'idle',
+          chainItems: p1Over
+            ? [
+                { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币锁定）`, cls: '' },
+                { text: String.raw`⚠ $P_1$ 余额超支（$10-${m1}-${m2}<0$）：$\mathrm{Tx}_{k+1}$ 被非负证明拒绝`, cls: 'danger-tx' }
+              ]
+            : [
+                { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币锁定）`, cls: '' },
+                { text: '纯链下 · Round 1 Prepare 与 Round 2 Pre-prepare 重叠', cls: 'quiet' }
+              ],
+          bus: p1Over
+            ? {
+                mode: 'broadcast',
+                from: 4,
+                to: [1, 2, 3],
+                rejectAt: 2,
+                rejectText: String.raw`✕ $\mathrm{Tx}_{k+1}$ 拒收不广播`,
+                labelTex: String.raw`\mathrm{Tx}_{k+1}\text{（超支拒收）}\ \parallel\ P_4\to\{P_1,P_2,P_3\}:\ \mathrm{Tx}_{k+2}\text{（付 ${m3}）}`,
+                color: '#744f8e',
+                dashed: true
+              }
+            : {
+                mode: 'dual-broadcast',
+                pairs: [
+                  { from: 2, to: [1, 3, 4], color: '#bd622e' },
+                  { from: 4, to: [1, 2, 3], color: '#744f8e' }
+                ],
+                labelTex: String.raw`P_2\to\text{三方}:\ \mathrm{Tx}_{k+1}\text{（付 ${m2}）}\ \parallel\ P_4\to\text{三方}:\ \mathrm{Tx}_{k+2}\text{（付 ${m3}）}`,
+                color: '#744f8e',
+                dashed: true
+              },
+          pipe: { dimAll: false, revealEnd: 0.375, hi: [0.278, 0.375], chip: '第 2 批 · 并发提案', note: String.raw`无需等第 1 批提交，$P_2$（橙虚线）与 $P_4$（紫虚线）同拍并发广播第 2 批提案。` },
+          actors: [
+            {
+              active: true,
+              fault: p1Over,
+              overdraft: p1Over,
+              role: p1Over ? '× 余额超支拒收' : `付款方（付 ${m2}）`,
+              bal: b0[0],
+              delta: p1Over ? -m1 : -(m1 + m2),
+              isCandidate: true,
+              changed: true,
+              stepper: { key: 'm2', label: '第2批代工费', val: m2 },
+              fn: p1Over ? String.raw`$\mathrm{P}_{\mathrm{NIZK}}$ 失败` : String.raw`$\mathrm{Commit}$ · $\mathrm{P}_{\mathrm{NIZK}}$`,
+              isNew: true,
+              line: p1Over
+                ? `累计扣款 ${m1}+${m2}>10，无法生成合法非负证明，交易作废`
+                : `再付 ${m2} 给 $P_2$（扣后候选 ${b2[0]}）`,
+              outTex: p1Over
+                ? String.raw`10-${m1}-${m2}<0 \implies \mathrm{FAIL\text{-}UPDATE}`
+                : String.raw`C(m^{(k+1)}),\ \pi_1^{(k+1)}\to P_2`,
+              formulas: [{
+                title: p1Over ? String.raw`$P_1$ 余额超支拦截（$\mathrm{Ver}_{\mathrm{NIZK}}=0$）` : String.raw`$P_1$　第 2 批代工费准备`,
+                warn: p1Over,
+                eqs: p1Over
+                  ? [
+                      String.raw`bal_{P_1}' = (10-${m1}) - ${m2} = ${10 - m1 - m2} < 0`,
+                      String.raw`\mathrm{Ver}_{\mathrm{NIZK}}(\pi_1^{(k+1)}, C'(bal_{P_1})) = 0 \implies \mathrm{FAIL\text{-}UPDATE}`
+                    ]
+                  : [
+                      String.raw`C(m^{(k+1)})\leftarrow\mathrm{Commit}(${m2},r^{(k+1)})`,
+                      String.raw`\pi_1^{(k+1)}\leftarrow\mathrm{P}_{\mathrm{NIZK}}\{C'(bal_{P_1})\mid ${b1[0]}-${m2}\ge 0\}`
+                    ],
+                note: p1Over
+                  ? '剩余额度不足，无法构造 Bulletproofs 非负范围证明；若在跨批并发窗口强行基于旧态双花，须靠累计余额锁或按序重验拦截。'
+                  : `按序扣除第 1 批后，候选余额为 $${b1[0]} - ${m2} = ${b2[0]}$。`
+              }]
+            },
+            {
+              active: true,
+              fault: p1Over,
+              role: p1Over ? '拒收无效请求' : `收 ${m2} / 广播`,
+              bal: b0[1],
+              delta: p1Over ? +m1 : +(m1 + m2),
+              isCandidate: true,
+              changed: true,
+              fn: p1Over ? String.raw`$\mathrm{Ver}_{\mathrm{NIZK}}=0$` : String.raw`$\mathrm{BRAS.PreSign}$ · $\mathrm{PreP}$`,
+              isNew: true,
+              line: p1Over ? String.raw`验非负证明不通过，拒绝预签 $\mathrm{Tx}_{k+1}$` : String.raw`预签并广播第 2 批交易 $\mathrm{Tx}_{k+1}$`,
+              outTex: p1Over ? String.raw`\text{丢弃 }\mathrm{Tx}_{k+1}` : String.raw`\mathrm{Tx}_{k+1},\ \widehat\sigma_{k+1}`,
+              formulas: [{
+                title: p1Over ? String.raw`$P_2$ 拒绝超支请求` : String.raw`$P_2$ 预签并广播 $\mathrm{Tx}_{k+1}$`,
+                warn: p1Over,
+                eqs: p1Over
+                  ? [String.raw`\mathrm{Ver}_{\mathrm{NIZK}}(\pi_1^{(k+1)},C'(bal_{P_1}))\neq 1 \implies \text{返回 }\mathrm{FAIL\text{-}UPDATE}`]
+                  : [
+                      String.raw`\widehat\sigma_{k+1}\leftarrow\mathrm{BRAS.PreSign}(\mathcal{Y},sk_2,Y_1,\mathrm{Tx}_{k+1})`,
+                      String.raw`\mathrm{PMLBFT.PreP}(\mathrm{Tx}_{k+1})`
+                    ],
+                note: p1Over ? '收款方验签即拦住超支提案，不会向通道广播。' : String.raw`与 $P_4$ 同步并发广播，无单主排队阻塞。`
+              }]
+            },
+            {
+              active: true,
+              role: `付款方（付 ${m3}）`,
+              bal: b0[2],
+              delta: -m3,
+              isCandidate: true,
+              changed: true,
+              stepper: { key: 'm3', label: '配送运费', val: m3 },
+              fn: String.raw`$\mathrm{Commit}$ · $\mathrm{P}_{\mathrm{NIZK}}$`,
+              isNew: true,
+              line: `向 $P_4$ 付 ${m3}（扣后候选 ${b2[2]}）`,
+              outTex: String.raw`C(m^{(k+2)}),\ \pi_3^{(k+2)}\to P_4`,
+              formulas: [{
+                title: String.raw`$P_3$　配送运费准备`,
+                eqs: [
+                  String.raw`C(m^{(k+2)})\leftarrow\mathrm{Commit}(${m3},r^{(k+2)})`,
+                  String.raw`\pi_3^{(k+2)}\leftarrow\mathrm{P}_{\mathrm{NIZK}}\{C'(bal_{P_3})\mid 10-${m3}\ge 0\}`
+                ],
+                note: String.raw`与 $P_1\to P_2$ 互不冲突，可同批并发处理。`
+              }]
+            },
+            {
+              active: true,
+              role: `收 ${m3} / 广播`,
+              bal: b0[3],
+              delta: +m3,
+              isCandidate: true,
+              changed: true,
+              fn: String.raw`$\mathrm{BRAS.PreSign}$ · $\mathrm{PreP}$`,
+              isNew: true,
+              line: String.raw`预签并广播第 2 批交易 $\mathrm{Tx}_{k+2}$`,
+              outTex: String.raw`\mathrm{Tx}_{k+2},\ \widehat\sigma_{k+2}`,
+              formulas: [{
+                title: String.raw`$P_4$ 预签并广播 $\mathrm{Tx}_{k+2}$`,
+                eqs: [
+                  String.raw`\widehat\sigma_{k+2}\leftarrow\mathrm{BRAS.PreSign}(\mathcal{Y},sk_4,Y_3,\mathrm{Tx}_{k+2})`,
+                  String.raw`\mathrm{PMLBFT.PreP}(\mathrm{Tx}_{k+2})`
+                ],
+                note: '对应流水线第 2 列后段紫色虚线广播。'
+              }]
+            }
+          ]
+        },
+
+        // 6: Aggregate Round 1 + Order & Sign Round 2 (P3 omits Round 2 vote!)
+        {
+          short: '07 聚合1+签2',
+          title: String.raw`交替计算：聚合 $\Sigma^e$ 并排序签第 2 批（$P_3$ 弃票）`,
+          chainMode: 'idle',
+          chainItems: [
+            { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币锁定）`, cls: '' },
+            { text: String.raw`纯链下 · 本地 $\mathrm{MulAgg}$ 聚合 + $P_3$ 弃票容错`, cls: 'quiet' }
+          ],
+          bus: { mode: 'local', senders: [1, 2, 4], omitted: [3], labelTex: String.raw`\text{本地并行：}\mathrm{MulAgg}\to\Sigma^{e}\ \text{且}\ \mathrm{Order/MulSig}\to\delta_i^{e+1}\text{（}P_3\text{ 仅排序不签票）}`, color: '#176b64', dashed: true },
+          pipe: { dimAll: false, revealEnd: 0.451, hi: [0.375, 0.451], chip: '聚合第 1 批 · 签第 2 批', note: String.raw`聚合第 1 批准备票得 $\Sigma^e$，同拍排序并签署第 2 批（$P_3$ 仅排序不发票）。` },
+          actors: [1, 2, 3, 4].map(i => {
+            const isP3 = i === 3;
+            const batch2Tex = p1Over ? String.raw`\langle\mathrm{Tx}_{k+2}\rangle` : String.raw`\langle\mathrm{Tx}_{k+1},\mathrm{Tx}_{k+2}\rangle`;
+            return {
+              active: true,
+              fault: isP3,
+              role: isP3 ? '× 第2批弃票' : String.raw`聚合 $\Sigma^e$ / 签2批`,
+              bal: b0[i - 1],
+              delta: i === 1 ? -(m1 + effM2) : (i === 2 ? +(m1 + effM2) : (i === 3 ? -m3 : +m3)),
+              isCandidate: true,
+              changed: false,
+              fn: isP3 ? String.raw`$\mathrm{MulAgg}$ · $\mathrm{Order}$` : String.raw`$\mathrm{MulAgg}$ · $\mathrm{Order}$ · $\mathrm{MulSig}$`,
+              isNew: true,
+              line: isP3 ? String.raw`聚合第 1 批 $\Sigma^e$ 并排序第 2 批，不签票` : String.raw`聚合第 1 批 $\Sigma^e$，同时对第 2 批整批签票`,
+              outTex: isP3 ? String.raw`\Sigma_3^{e},\ \mathrm{P}_3^{e+1}\ (\text{无 }\delta_3^{e+1})` : String.raw`\Sigma_${i}^{e},\ \delta_${i}^{e+1}`,
+              formulas: [
+                {
+                  title: String.raw`$\mathrm{PMLBFT.Com}$ / $\mathrm{MulAgg}$（聚合第 1 批）`,
+                  eqs: [
+                    String.raw`e(\delta_j^{e},g_2)\overset{?}{=}e(H_0(m_e),pk_{j,\mathrm{MS}}),\quad |QC|\ge 3`,
+                    String.raw`\Sigma_${i}^{e}=\prod_{j\in\{1,2,4\}}\delta_j^{e},\quad cpk=pk_{1,\mathrm{MS}}pk_{2,\mathrm{MS}}pk_{4,\mathrm{MS}},\quad v=(1,1,0,1)`
+                  ],
+                  note: String.raw`三份有效份额连乘压缩为单个定长聚合签名 $\Sigma^e$。`
+                },
+                {
+                  title: isP3 ? String.raw`$\mathrm{PMLBFT.Pre}$ / $\mathrm{Order}$（$P_3$ 弃票）` : String.raw`$\mathrm{PMLBFT.Pre}$ / $\mathrm{MulSig}$（签第 2 批）`,
+                  plain: true,
+                  eqs: isP3
+                    ? [String.raw`\mathrm{P}_3^{e+1}=${batch2Tex}\quad(\text{本轮不发送 }\delta_3^{e+1})`]
+                    : [
+                        String.raw`\mathrm{P}_${i}^{e+1}=${batch2Tex},\quad m_{e+1}:=(\mathrm{P}_${i}^{e+1},ID.st')`,
+                        String.raw`\delta_${i}^{e+1}=H_0(m_{e+1})^{sk_${i},\mathrm{MS}}`
+                      ],
+                  note: isP3 ? String.raw`容忍 $1/4$ 节点弃票：$P_1, P_2, P_4$ 三票仍满足 $\ge 2n/3$ 法定人数。` : '一份多签份额同时覆盖第 2 批内所有合法交易。'
+                }
+              ]
+            };
+          })
+        },
+
+        // 7: Cross-batch Broadcast (Round 2 Vote + Round 3 Concurrent Proposals Tx_{k+3}, Tx_{k+4} + Commit Round 1!)
+        {
+          short: '08 投2+发3批',
+          title: `提交第 1 批 $(${b1.join(',')})$，并发第 3 批（$P_2\\to P_1$ 付 ${effM4}，$P_3\\to P_4$ 付 ${m5}）`,
+          chainMode: p3Over ? 'danger' : 'idle',
+          chainItems: p3Over
+            ? [
+                { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币）`, cls: '' },
+                { text: `链下提交 $ID.st_1 = (${b1.join(',')})$`, cls: 'new-tx' },
+                { text: String.raw`⚠ $P_3$ 余额超支：$\mathrm{Tx}_{k+4}$ 被拒`, cls: 'danger-tx' }
+              ]
+            : [
+                { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币锁定）`, cls: '' },
+                { text: `链下提交 $ID.st_1 = (${b1.join(', ')})$`, cls: 'new-tx' }
+              ],
+          bus: {
+            mode: 'cross-round3',
+            senders: [1, 2, 4],
+            omitted: [3],
+            labelTex: String.raw`P_1,P_2,P_4\ \text{互投 }\langle\Sigma^{e},\,\delta_i^{e+1}\rangle\ \parallel\ P_1(\mathrm{Tx}_{k+3}),\,P_4(\mathrm{Tx}_{k+4})\ \text{并发第 3 批}`,
+            color: '#176b64',
+            dashed: false
+          },
+          pipe: { dimAll: false, revealEnd: 0.735, hi: [0.451, 0.735], chip: '提交第 1 批 · 第 3 批提案', note: String.raw`$P_3$ 弃票；$P_1, P_2, P_4$ 携 $\Sigma^e$ 互投并并发广播第 3 批 $\mathrm{Tx}_{k+3}, \mathrm{Tx}_{k+4}$，全员提交第 1 批并聚合第 2 批。` },
+          actors: [1, 2, 3, 4].map(i => {
+            const isP3 = i === 3;
+            const stepper = i === 2
+              ? { key: 'm4', label: '第3批返利', val: m4 }
+              : (i === 3 ? { key: 'm5', label: '第3批运费', val: m5 } : null);
+            const roleMap = [
+              `提交1 / 广播 $\\mathrm{Tx}_{k+3}$`,
+              `提交1 / 付返利 ${effM4}`,
+              p3Over ? '× 弃票且超支' : `× 弃票 / 付运费 ${m5}`,
+              p3Over ? '提交1 / 拒收超支' : `提交1 / 广播 $\\mathrm{Tx}_{k+4}$`
+            ];
+            const lineMap = [
+              `验 $\\Sigma^e$ 提交第 1 批（余额 ${b1[0]}），收返利 ${effM4} 并广播 $\\mathrm{Tx}_{k+3}$`,
+              `验 $\\Sigma^e$ 提交第 1 批（余额 ${b1[1]}），向 $P_1$ 付返利 ${effM4}，签第 3 批`,
+              p3Over
+                ? `未投第 2 批票但同步提交第 1 批；第 3 批累计 ${m3}+${m5}>10 超支被拒`
+                : `未投第 2 批票但收齐 3 份 $\\Sigma^e$ 提交第 1 批，向 $P_4$ 付 ${m5}`,
+              p3Over
+                ? `验 $\\Sigma^e$ 提交第 1 批，拒收 $P_3$ 超支请求，聚合第 2 批`
+                : `验 $\\Sigma^e$ 提交第 1 批，预签广播 $\\mathrm{Tx}_{k+4}$ 并聚合第 2 批`
+            ];
+            return {
+              active: true,
+              fault: isP3 || (i === 4 && p3Over),
+              overdraft: isP3 && p3Over,
+              role: roleMap[i - 1],
+              bal: b1[i - 1],
+              delta: i === 1 ? -m1 : (i === 2 ? +m1 : 0),
+              isCandidate: false,
+              changed: i <= 2,
+              statusLabel: '第1批已提交',
+              stepper,
+              fn: String.raw`$\mathrm{MulVer}(\Sigma^e)$ · $\mathrm{MulAgg}(\Sigma^{e+1})$ · $\mathrm{PreP}_3$`,
+              isNew: true,
+              line: lineMap[i - 1],
+              outTex: String.raw`ID.st\leftarrow ID.st_1,\ \Sigma_${i}^{e+1},\ \delta_${i}^{e+2}`,
+              formulas: [
+                {
+                  title: String.raw`$\mathrm{PMLBFT.Com}$ / $\mathrm{MulVer}$（提交第 1 批并聚合第 2 批）`,
+                  eqs: [
+                    String.raw`|QC_\Sigma|\ge 3,\quad e(\Sigma_j^{e},g_2)\overset{?}{=}e(H_0(m_e),cpk)\implies ID.st\leftarrow ID.st_1`,
+                    String.raw`\Sigma_${i}^{e+1}=\delta_1^{e+1}\delta_2^{e+1}\delta_4^{e+1},\quad v=(1,1,0,1)`
+                  ],
+                  note: String.raw`凭 $P_1, P_2, P_4$ 三份第 2 批票即可聚合成 $\Sigma^{e+1}$。`
+                },
+                {
+                  title: String.raw`并发第 3 批提案与签票（$\mathrm{Tx}_{k+3},\mathrm{Tx}_{k+4}$）`,
+                  plain: true,
+                  warn: isP3 && p3Over,
+                  eqs: [
+                    String.raw`\mathrm{Tx}_{k+3}: P_2\to P_1\ (${effM4}),\quad \mathrm{Tx}_{k+4}: P_3\to P_4\ (${m5})`,
+                    p3Over
+                      ? String.raw`bal_{P_3}'=10-${m3}-${m5}<0\implies \mathrm{Tx}_{k+4}\ \text{被非负证明拒绝}`
+                      : String.raw`\mathrm{P}_${i}^{e+2}=\langle\mathrm{Tx}_{k+3},\mathrm{Tx}_{k+4}\rangle,\quad \delta_${i}^{e+2}=H_0(m_{e+2})^{sk_${i},\mathrm{MS}}`
+                  ],
+                  note: '对应流水线第 3 列：同拍完成「提交第 1 批 + 聚合第 2 批 + 提案并签第 3 批」。'
+                }
+              ]
+            };
+          })
+        },
+
+        // 8: Cross-batch Broadcast (Round 3 Votes + Commit Round 2 + Aggregate Round 3!)
+        {
+          short: '09 投3+提2批',
+          title: `四方携 $\\Sigma^{e+1}$ 互投第 3 批，提交第 2 批至 $(${b2.join(',')})$`,
+          chainMode: 'idle',
+          chainItems: [
+            { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币锁定）`, cls: '' },
+            { text: `链下提交 $ID.st_2 = (${b2.join(', ')})$`, cls: 'new-tx' }
+          ],
+          bus: { mode: 'all-to-all', senders: [1, 2, 3, 4], labelTex: String.raw`\text{四方互投 }:\ \langle\{\mathrm{Tx}_{k+1},\mathrm{Tx}_{k+2}\},\,\Sigma^{e+1},\,\{\mathrm{Tx}_{k+3},\mathrm{Tx}_{k+4}\},\,\delta_i^{e+2}\rangle`, color: '#176b64', dashed: false },
+          pipe: { dimAll: false, revealEnd: 1.000, hi: [0.735, 0.976], chip: '提交第 2 批 · 第 3 批投票', note: String.raw`对应流水线第 4 列：全员验 $\Sigma^{e+1}$ 提交第 2 批，并收齐第 3 批票聚合 $\Sigma^{e+2}$。` },
+          actors: [1, 2, 3, 4].map(i => ({
+            active: true,
+            role: '提交2批 / 聚合3批',
+            bal: b2[i - 1],
+            delta: i === 1 ? -effM2 : (i === 2 ? +effM2 : (i === 3 ? -m3 : +m3)),
+            isCandidate: false,
+            changed: true,
+            statusLabel: '第2批已提交',
+            fn: String.raw`$\mathrm{MulVer}(\Sigma^{e+1})$ · $\mathrm{MulAgg}(\Sigma^{e+2})$`,
+            isNew: true,
+            line: `验 $\\Sigma^{e+1}$ 提交第 2 批（余额 ${b2[i - 1]}），聚合第 3 批票`,
+            outTex: String.raw`ID.st\leftarrow ID.st_2,\quad \Sigma_${i}^{e+2}`,
+            formulas: [
+              {
+                title: String.raw`$\mathrm{PMLBFT.Com}$ / $\mathrm{MulVer}$（提交第 2 批）`,
+                eqs: [
+                  String.raw`|QC_\Sigma|\ge 3,\quad e(\Sigma_j^{e+1},g_2)\overset{?}{=}e(H_0(m_{e+1}),cpk)`,
+                  String.raw`ID.st\leftarrow ID.st_2,\quad bal_{P_${i}}=${b2[i - 1]}`
+                ],
+                note: String.raw`第 2 批正式落定：$(${b2.join(', ')})$，总额 40 守恒。`
+              },
+              {
+                title: String.raw`同步 $\mathrm{MulAgg}$（聚合第 3 批 4 份票）`,
+                plain: true,
+                eqs: [
+                  String.raw`\Sigma_${i}^{e+2}=\prod_{j=1}^{4}\delta_j^{e+2},\quad v=(1,1,1,1)`
+                ],
+                note: '四名成员恢复齐票，聚合得到第 3 批证书 $\\Sigma^{e+2}$。'
+              }
+            ]
+          }))
+        },
+
+        // 9: Commit Round 3 (Completing the pipeline cleanly!)
+        {
+          short: '10 第3批提交',
+          title: `第 3 批提交：互播验证 $\\Sigma^{e+2}$，三批终态落定 $(${b3.join(',')})$`,
+          chainMode: 'idle',
+          chainItems: [
+            { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币锁定）`, cls: '' },
+            { text: `链下终态 $ID.st_3 = (${b3.join(', ')})$（总和 40）`, cls: 'new-tx' }
+          ],
+          bus: { mode: 'all-to-all', senders: [1, 2, 3, 4], labelTex: String.raw`\text{四方互播证书 }:\ \langle\{\mathrm{Tx}_{k+3},\mathrm{Tx}_{k+4}\},\,\Sigma^{e+2}\rangle`, color: '#176b64', dashed: false },
+          pipe: { dimAll: false, revealEnd: 1.000, hi: [0.875, 0.992], chip: '提交第 3 批（收尾）', note: '对应图右端省略号延展（Round 3 Commit）：三批共 5 笔支付全部链下终结，链上仍为 0 新交易。' },
+          actors: [1, 2, 3, 4].map(i => ({
+            active: true,
+            role: '提交第 3 批',
+            bal: b3[i - 1],
+            delta: i === 1 ? +effM4 : (i === 2 ? -effM4 : (i === 3 ? -effM5 : +effM5)),
+            isCandidate: false,
+            changed: true,
+            statusLabel: '第3批已提交',
+            fn: String.raw`$\mathrm{PMLBFT.Com}$ · $\mathrm{MulVer}(\Sigma^{e+2})$`,
+            isNew: true,
+            line: `验 $\\Sigma^{e+2}$ 通过，第 3 批生效，终态余额 ${b3[i - 1]}`,
+            outTex: String.raw`ID.st\leftarrow ID.st_3,\quad bal_{P_${i}}=${b3[i - 1]}`,
+            formulas: [
+              {
+                title: String.raw`$\mathrm{PMLBFT.Com}$ / $\mathrm{MulVer}$（提交第 3 批）`,
+                eqs: [
+                  String.raw`|QC_\Sigma|\ge 3,\quad e(\Sigma_j^{e+2},g_2)\overset{?}{=}e(H_0(m_{e+2}),cpk)`,
+                  String.raw`ID.st\leftarrow ID.st_3,\quad bal_{P_${i}}=${b3[i - 1]}`
+                ],
+                note: `三批累计结算余额 $(${b3.join(', ')})$，总和 ${b3.reduce((a,b)=>a+b,0)} 守恒。`
+              }
+            ]
+          }))
+        }
+      ];
+
+      const closeBranch = [
+        // 10A: Cooperative Close Consensus
+        {
+          short: '11A 关闭共识',
+          title: '合作关闭（一）：核对终态并聚合关闭证书',
+          chainMode: 'idle',
+          chainItems: [
+            { text: String.raw`区块 #101：$\mathrm{Tx}_f$（待结算）`, cls: '' },
+            { text: String.raw`链下关闭投票 · 聚合 $\Sigma_{\mathrm{cls}}$`, cls: 'quiet' }
+          ],
+          bus: { mode: 'all-to-all', senders: [1, 2, 3, 4], labelTex: String.raw`\text{四方互投 }:\ \mathrm{CLOSE}(ID,\ ID.st_3,\ \delta_i)\ \to\ \Sigma_{\mathrm{cls}}`, color: '#2c3e66', dashed: false },
+          pipe: { dimAll: true, revealEnd: 1.000, hi: null, chip: '关闭共识', note: '三批链下交易已全部提交，进入独立合作关闭投票。' },
+          actors: [1, 2, 3, 4].map(i => ({
+            active: true,
+            role: i === 1 ? '发起关闭 / 签票' : '核对 / 投关闭票',
+            bal: b3[i - 1],
+            delta: 0,
+            changed: false,
+            fn: String.raw`$\mathrm{MulSig}$ · $\mathrm{MulAgg}$ · $\mathrm{AggrVer}$`,
+            isNew: true,
+            line: String.raw`核对 $ID.st_3$ 一致 → 互投关闭票 → 聚合关闭证书`,
+            outTex: String.raw`\Sigma_{\mathrm{cls}},\quad ID.st_{\mathrm{final}}:=ID.st_3`,
+            formulas: [
+              {
+                title: String.raw`$\mathrm{Close}$｜关闭请求与聚合确认`,
+                eqs: [
+                  String.raw`(ID.st_3)_{P_1}\overset{?}{=}(ID.st)_{P_${i}},\quad \delta_${i}\leftarrow\mathrm{Sign}(sk_${i},ID.st_3)`,
+                  String.raw`|QC|\ge 3,\quad \Sigma_${i}\leftarrow\mathrm{MulAgg}(\{\delta_j\}_{j\in QC}),\quad \mathrm{AggrVer}(\Sigma_${i})\overset{?}{=}1`,
+                  String.raw`ID.st_{\mathrm{final}}:=ID.st_3`
+                ],
+                note: '收足三条有效聚合关闭消息后，锁定最终结算状态。'
+              }
+            ]
+          }))
+        },
+        // 11A: On-chain Tx_s Settlement
+        {
+          short: '12A 链上结算',
+          title: `合作关闭（二）：$\\mathrm{Tx}_s$ 上链按 $(${b3.join(',')})$ 结清`,
+          chainMode: 'live',
+          chainItems: [
+            { text: String.raw`区块 #101：$\mathrm{Tx}_f$（已花费）`, cls: '' },
+            { text: `区块 #205：$\\mathrm{Tx}_s$ 确认 → $(${b3.join(', ')})$`, cls: 'new-tx' }
+          ],
+          bus: { mode: 'up-chain', senders: [1], labelTex: String.raw`\text{上链至 }\mathcal B:\ \mathrm{Tx}_s\ (${b3.join(', ')})`, color: '#176b64', dashed: false },
+          pipe: { dimAll: true, revealEnd: 1.000, hi: null, chip: '已结算', note: String.raw`三批 5 笔支付仅耗 2 笔链上交易（$\mathrm{Tx}_f + \mathrm{Tx}_s$），过程金额与关系全程保密。` },
+          actors: [1, 2, 3, 4].map(i => ({
+            active: true,
+            role: `结清 ${b3[i - 1]} 币`,
+            bal: b3[i - 1],
+            delta: 0,
+            changed: true,
+            statusLabel: '链上到账',
+            fn: '链上结算确认',
+            isNew: true,
+            line: `按最终分割输出取回 ${b3[i - 1]} 币，退出通道`,
+            outTex: String.raw`b_{P_${i}}=${b3[i - 1]}\quad(\sum b_{P_j}=40)`,
+            formulas: [{
+              title: String.raw`链上结算 $\mathrm{Tx}_s$ 确认`,
+              plain: true,
+              eqs: [
+                String.raw`(\mathrm{Tx}_s\ \text{确认})\implies (b_{P_1},b_{P_2},b_{P_3},b_{P_4})=(${b3.join(',')})`,
+                String.raw`${b3.join('+')}=40`
+              ],
+              note: '链上观察者仅看到开户锁 40 与最终分配，无法推断链下交易次数与单笔金额。'
+            }]
+          }))
+        }
+      ];
+
+      const punishBranch = [
+        // 10B: Malicious Old Commit Published
+        {
+          short: '11B 偷发旧态',
+          title: String.raw`异常惩罚（一）：$P_1$ 适配旧提交 $[\mathrm{Tx}_c^{(0)}]$ 上链`,
+          chainMode: 'danger',
+          chainItems: [
+            { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币）`, cls: '' },
+            { text: String.raw`区块 #205：$P_1$ 发布旧 $[\mathrm{Tx}_c^{(0)}]$（暴露 $\sigma_1$）`, cls: 'danger-tx' }
+          ],
+          bus: { mode: 'up-chain', senders: [1], labelTex: String.raw`\text{上链至 }\mathcal B:\ ([\mathrm{Tx}_c^{(0)}],\ \sigma_1)\text{，暴露 }S_1=\widetilde S_1 y_1^{-1}`, color: '#be3434', dashed: false },
+          pipe: { dimAll: true, revealEnd: 1.000, hi: null, chip: '旧态争议', note: String.raw`作恶方发布旧态触发时间锁 $\Delta$，链上公开的 $\sigma_1$ 暴露提取见证线索。` },
+          actors: [1, 2, 3, 4].map(i => ({
+            active: true,
+            fault: i === 1,
+            role: i === 1 ? '作恶发旧态' : '链上截获',
+            bal: b3[i - 1],
+            delta: 0,
+            changed: i === 1,
+            fn: i === 1 ? String.raw`$\mathrm{BRAS.Adapt}$` : '链上观察',
+            isNew: true,
+            line: i === 1 ? String.raw`用 $y_1$ 将旧预签名适配为正式签名上链` : String.raw`监测到旧提交上链，截获正式签名 $\sigma_1$`,
+            outTex: i === 1 ? String.raw`([\mathrm{Tx}_c^{(0)}],\ \sigma_1)\to\mathcal B` : String.raw`\text{截获 }(\sigma_1,[\mathrm{Tx}_c^{(0)}])`,
+            formulas: i === 1 ? [{
+              title: String.raw`$P_1$　$\mathrm{BRAS.Adapt}$（适配旧预签名）`,
+              eqs: [
+                String.raw`\sigma_1\leftarrow\mathrm{BRAS.Adapt}(\mathcal{Y},[\mathrm{Tx}_c^{(0)}],(Y_1,y_1),\widehat\sigma_1)`,
+                String.raw`S_1=\widetilde S_1 y_1^{-1},\quad S_3=\widetilde S_3 y_1`
+              ],
+              note: String.raw`即使 $P_1$ 在最新链下状态余额已耗尽，只要其偷发含旧余额 10 的 $[\mathrm{Tx}_c^{(0)}]$，正式签名中的 $S_1$ 便暴露到链上。`
+            }] : [{
+              title: `$P_${i}$　链上观察`,
+              plain: true,
+              eqs: [String.raw`\mathcal B\longrightarrow P_${i}:\ (\sigma_1,\ [\mathrm{Tx}_c^{(0)}])`],
+              note: String.raw`在等待期 $\Delta$ 内取出本地保存的同版历史预签名 $\widehat\sigma_1$ 发起提取。`
+            }]
+          }))
+        },
+        // 11B: Extract Witness & Publish Tx_p
+        (() => {
+          const p1Bal = b3[0];
+          const zeroPenalty = p1Bal === 0;
+          const shareNum = p1Bal / 3;
+          const fmtBal = (v) => Number.isInteger(v) ? String(v) : v.toFixed(2);
+          const shareTex = p1Bal % 3 === 0 ? `${p1Bal / 3}` : String.raw`\tfrac{${p1Bal}}{3}`;
+          return {
+            short: '12B 提取罚没',
+            title: zeroPenalty
+              ? String.raw`异常惩罚（二）：$P_2$ 提取 $y_1$ 拦截旧态（$P_1$ 余额为 0，无额外可罚没）`
+              : String.raw`异常惩罚（二）：$P_2$ 提取 $y_1$ 上链 $\mathrm{Tx}_p^1$，没收 $P_1$ 剩余 ${p1Bal} 币平分`,
+            chainMode: 'live',
+            chainItems: zeroPenalty
+              ? [
+                  { text: String.raw`区块 #205：旧 $[\mathrm{Tx}_c^{(0)}]$ 被拦截作废`, cls: '' },
+                  { text: String.raw`区块 #206：$\mathrm{Tx}_p^1$ 追回诚实终态 $(${b3.join(', ')})$（$P_1$ 剩余为 0，无额外罚没金）`, cls: 'new-tx' }
+                ]
+              : [
+                  { text: String.raw`区块 #205：旧 $[\mathrm{Tx}_c^{(0)}]$（40 币池被抢花）`, cls: '' },
+                  { text: String.raw`区块 #206：$\mathrm{Tx}_p^1$ 生效 → 保留诚实方余额，没收 $P_1$ 剩余 ${p1Bal} 币各分 $${shareTex}$`, cls: 'new-tx' }
+                ],
+            bus: { mode: 'up-chain', senders: [2], labelTex: String.raw`\text{上链至 }\mathcal B:\ y_1=\widetilde S_1 S_1^{-1}\ \to\ \mathrm{Tx}_p^{1}`, color: '#176b64', dashed: false },
+            pipe: {
+              dimAll: true,
+              revealEnd: 1.000,
+              hi: null,
+              chip: zeroPenalty ? '拦截成功（无可罚余额）' : '罚没完成',
+              note: zeroPenalty
+                ? String.raw`已阻止旧态赖账并保住诚实方 $(${b3.join(',')})$；但因 $P_1$ 余额已归零，无法产生额外经济罚没（须靠外部保证金防范零成本作恶）。`
+                : String.raw`诚实方保留最新余额 $(${b3.slice(1).join(',')})$，仅没收 $P_1$ 当前通道余额 ${p1Bal} 币按 $${shareTex}$ 平分，总额 40 守恒。`
+            },
+            actors: [1, 2, 3, 4].map(i => {
+              const finalVal = i === 1 ? 0 : b3[i - 1] + shareNum;
+              return {
+                active: true,
+                fault: i === 1,
+                role: i === 1
+                  ? (zeroPenalty ? '赖账被拦截' : `罚没剩余 ${p1Bal} 币`)
+                  : (i === 2 ? String.raw`提取 $y_1$ 拦截` : (zeroPenalty ? '保住原余额' : '原额+分得罚金')),
+                bal: fmtBal(finalVal),
+                delta: 0,
+                changed: true,
+                statusLabel: i === 1
+                  ? (zeroPenalty ? '无余可罚' : `-${p1Bal} 罚没`)
+                  : (zeroPenalty ? '全额保住' : `$+${shareTex}$`),
+                fn: i === 1 ? String.raw`触发条件 $\varrho_{P_1}$` : (i === 2 ? String.raw`$\mathrm{BRAS.Ext}$ · $\mathrm{Sign}$` : '保原额并均分罚金'),
+                isNew: true,
+                line: i === 1
+                  ? (zeroPenalty ? String.raw`旧态被拦截，但最新余额本就是 0，无额外损失` : String.raw`见证 $y_1$ 泄露，当前剩余 ${p1Bal} 币被全额没收`)
+                  : (i === 2
+                    ? (zeroPenalty ? String.raw`提取 $y_1$ 签发 $\mathrm{Tx}_p^1$ 阻止旧态生效，保住 ${b3[1]} 币` : String.raw`提取 $y_1$ 签发 $\mathrm{Tx}_p^1$，保住 ${b3[1]} 币并分得 $${shareTex}$`)
+                    : (zeroPenalty ? String.raw`旧态被拦截，最新应得余额 ${b3[i - 1]} 币全额保住` : String.raw`保留最新余额 ${b3[i - 1]} 币，另分得 $P_1$ 罚没款 $${shareTex}$`)),
+                outTex: i === 1
+                  ? String.raw`bal_{P_1}: ${p1Bal}\to 0`
+                  : (zeroPenalty
+                    ? String.raw`y_1=\widetilde S_1 S_1^{-1},\ b_{P_${i}}=${b3[i - 1]}`
+                    : String.raw`b_{P_${i}}=${b3[i - 1]}+${shareTex}=${fmtBal(finalVal)}`),
+                formulas: [{
+                  title: String.raw`$\mathrm{BRAS.Verify}$ / $\mathrm{BRAS.Ext}$ 与惩罚分配`,
+                  eqs: [
+                    String.raw`\mathrm{BRAS.Verify}(\mathcal{Y},[\mathrm{Tx}_c^{(0)}],\sigma_1)\overset{?}{=}1`,
+                    String.raw`y_1\leftarrow\mathrm{BRAS.Ext}(Y_1,\widehat\sigma_1,\sigma_1)=\widetilde S_1 S_1^{-1}`,
+                    String.raw`[\mathrm{Tx}_p^1]=\{\mathcal{Y},\varrho_{P_1}\},\quad [\mathrm{Tx}_p^1].\sigma\leftarrow\mathrm{Sign}(y_1,[\mathrm{Tx}_p^1])`,
+                    String.raw`b_{P_j}^{\mathrm{final}}=bal_{P_j}+\frac{bal_{P_1}}{3}=${b3[i - 1]}+${shareTex}\quad(j\neq 1),\quad \sum_{j=1}^4 b_{P_j}^{\mathrm{final}}=40`
+                  ],
+                  note: zeroPenalty
+                    ? String.raw`通道总池 40 币均已属于诚实方（$bal_{P_1}=0$），$\mathrm{Tx}_p^1$ 可成功阻断旧态赖账，但因 $P_1$ 已无剩余余额，无法再产生额外罚金。`
+                    : String.raw`已付给诚实方的货款（最新余额 $(${b3.slice(1).join(',')})$）不会被倒扣；罚没仅针对作恶方 $P_1$ 当前留在通道中的余额 ${p1Bal} 币，平分给其余三方。`
+                }]
+              };
+            })
+          };
+        })()
+      ];
+
+      return [...common, ...(state.branch === 'close' ? closeBranch : punishBranch)];
+    }
+
+    // Helper: draw a smooth quadratic Bezier arc between two card anchors with animated dot
+    function arcPath(x1, x2, yBase, apexY, color, mkId, dashed, opacity = 0.92, dur = '1.6s', showDot = true, bidirMkStart = null) {
+      const mx = (x1 + x2) / 2;
+      const d = `M ${x1} ${yBase} Q ${mx} ${apexY} ${x2} ${yBase - 3}`;
+      const dashAttr = dashed ? 'stroke-dasharray="7 5" class="dash-flow"' : '';
+      const startAttr = bidirMkStart ? `marker-start="url(#${bidirMkStart})"` : '';
+      let s = `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.3" opacity="${opacity}" ${dashAttr} ${startAttr} marker-end="url(#${mkId})"/>`;
+      if (showDot) {
+        s += `<circle r="3.8" fill="${color}" opacity="${opacity}"><animateMotion dur="${dur}" repeatCount="indefinite" path="${d}"/></circle>`;
+      }
+      return s;
+    }
+
+    // Render ALL message flows using clean curved arcs (zero ambiguous horizontal bus lines!)
+    function renderBus(st) {
+      const wrap = document.getElementById('bus-wrap');
+      const svg = document.getElementById('bus-svg');
+      const overlays = document.getElementById('bus-overlays');
+      const W = Math.max(600, Math.round(wrap.clientWidth || 1200));
+      const H = Math.round(wrap.clientHeight || 88);
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+      const cards = document.querySelectorAll('#actors-grid .actor-card');
+      let xs;
+      if (cards.length === 4) {
+        const wRect = wrap.getBoundingClientRect();
+        xs = Array.from(cards).map(c => {
+          const r = c.getBoundingClientRect();
+          return Math.round(r.left - wRect.left + r.width / 2);
+        });
+      } else {
+        xs = [0.125, 0.375, 0.625, 0.875].map(p => Math.round(W * p));
+      }
+
+      const b = st.bus;
+      const isChainView = state.view === 'chain';
+
+      const mk = (id, fill) => `
+        <marker id="${id}" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M1 1.5 L9 5 L1 8.5 L2.8 5 Z" fill="${fill}"/>
+        </marker>`;
+
+      const defs = `<defs>
+        ${mk('arr-teal', '#176b64')}
+        ${mk('arr-red', '#be3434')}
+        ${mk('arr-p1', '#5a833c')}
+        ${mk('arr-p2', '#bd622e')}
+        ${mk('arr-p3', '#397ba8')}
+        ${mk('arr-p4', '#744f8e')}
+        ${mk('arr-navy', '#2c3e66')}
+        ${mk('arr-muted', '#94a3b8')}
+      </defs>`;
+
+      if (isChainView && b.mode !== 'up-chain') {
+        svg.innerHTML = defs;
+        overlays.innerHTML = `<div class="bus-privacy-bar">🔒 链上观察者视角：此步骤全程链下隐私执行，外部不可见任何消息与金额</div>`;
+        return;
+      }
+
+      let out = '';
+      let ov = '';
+      const yB = H - 3;
+      const addPill = (cx, cy, formulaTex, borderColor) => {
+        ov += `<div class="bus-pill" style="left:${cx}px;top:${cy}px;border-color:${borderColor}">${tex(formulaTex)}</div>`;
+      };
+
+      if (b.mode === 'up-chain') {
+        const mkId = b.color === '#be3434' ? 'arr-red' : 'arr-teal';
+        b.senders.forEach(s => {
+          const x = xs[s - 1];
+          // Smooth upward curve directly into top Blockchain bar
+          const d = `M ${x} ${yB} L ${x} 6`;
+          out += `<path d="${d}" fill="none" stroke="${b.color}" stroke-width="2.6" marker-end="url(#${mkId})"/>`;
+          out += `<circle r="4.3" fill="${b.color}"><animateMotion dur="1.25s" repeatCount="indefinite" path="${d}"/></circle>`;
+        });
+        addPill(W / 2, H / 2, b.labelTex, b.color);
+      } else if (b.mode === 'p2p') {
+        const x1 = xs[b.from - 1], x2 = xs[b.to - 1];
+        out += arcPath(x1, x2, yB, 34, b.color, `arr-p${b.from}`, b.dashed, 0.96, '1.45s', true);
+        addPill((x1 + x2) / 2, 22, b.labelTex, b.color);
+      } else if (b.mode === 'broadcast') {
+        const xf = xs[b.from - 1];
+        b.to.forEach((t, idx) => {
+          const xt = xs[t - 1];
+          const span = Math.abs(t - b.from);
+          const apex = span === 1 ? 54 : (span === 2 ? 36 : 26);
+          const ox = t < b.from ? -24 : (span === 1 ? 14 : 36);
+          out += arcPath(xf + ox, xt, yB, apex, b.color, `arr-p${b.from}`, b.dashed, 0.92, `${1.35 + span * 0.25}s`, true);
+        });
+        if (b.rejectAt) {
+          ov += `<div class="bus-omit-badge" style="left:${xs[b.rejectAt - 1]}px;top:${H - 22}px">${rich(b.rejectText)}</div>`;
+        }
+        addPill(W / 2, 16, b.labelTex, b.color);
+      } else if (b.mode === 'dual-broadcast') {
+        // Two concurrent broadcasters with distinct anchor offsets & clean non-overlapping arches
+        b.pairs.forEach((pair, pIdx) => {
+          const mkId = pair.color === '#be3434' ? 'arr-red' : `arr-p${pair.from}`;
+          pair.to.forEach(t => {
+            const span = Math.abs(t - pair.from);
+            const srcOff = pIdx === 0 ? (t < pair.from ? -28 : (span === 1 ? 8 : 32)) : (span === 1 ? -32 : (span === 2 ? -10 : 12));
+            const dstOff = pIdx === 0 ? -18 : 18;
+            const apex = pIdx === 0
+              ? (span === 1 ? 58 : (span === 2 ? 40 : 28))
+              : (span === 1 ? 68 : (span === 2 ? 50 : 34));
+            out += arcPath(xs[pair.from - 1] + srcOff, xs[t - 1] + dstOff, yB, apex, pair.color, mkId, true, 0.86, `${1.4 + span * 0.25}s`, true);
+          });
+        });
+        addPill(W / 2, 16, b.labelTex, b.color);
+      } else if (b.mode === 'all-to-all') {
+        // Clean separated anchor offsets on every card -> ZERO arrowhead overlap & clear round arches!
+        const mkId = b.color === '#2c3e66' ? 'arr-navy' : (b.color === '#397ba8' ? 'arr-p3' : 'arr-teal');
+        const arcs = [
+          // [fromIdx, srcOff, toIdx, dstOff, apexY, opacity, dur, showDot]
+          [0, +38, 1, -38, 62, 0.94, '1.5s', true],
+          [1, +38, 2, -38, 62, 0.94, '1.5s', true],
+          [2, +38, 3, -38, 62, 0.94, '1.5s', true],
+          [0, +4,  2, -4,  40, 0.72, '1.9s', false],
+          [1, +4,  3, -4,  40, 0.72, '1.9s', false],
+          [0, -34, 3, +34, 24, 0.54, '2.2s', false]
+        ];
+        arcs.forEach(([a, o1, c, o2, apex, op, dur, dot]) => {
+          out += arcPath(xs[a] + o1, xs[c] + o2, yB, apex, b.color, mkId, b.dashed, op, dur, dot, mkId);
+        });
+        addPill(W / 2, 15, b.labelTex, b.color);
+      } else if (b.mode === 'cross-round3') {
+        // Active 3 voters (P1, P2, P4) with completely separate anchor points; P3 receives dashed arrows outside its badge!
+        out += arcPath(xs[0] + 34, xs[1] - 34, yB, 60, '#176b64', 'arr-teal', false, 0.94, '1.5s', true, 'arr-teal');
+        out += arcPath(xs[1] + 24, xs[3] - 12, yB, 40, '#176b64', 'arr-teal', false, 0.86, '1.8s', true, 'arr-teal');
+        out += arcPath(xs[0] - 26, xs[3] + 28, yB, 24, '#176b64', 'arr-teal', false, 0.64, '2.1s', true, 'arr-teal');
+        // Incoming-only dashed arrows into P3 (landing cleanly to left & right of the badge)
+        out += arcPath(xs[1] + 56, xs[2] - 78, yB, 72, '#94a3b8', 'arr-muted', true, 0.88, '1.7s', false);
+        out += arcPath(xs[3] - 56, xs[2] + 78, yB, 72, '#94a3b8', 'arr-muted', true, 0.88, '1.7s', false);
+        ov += `<div class="bus-omit-badge" style="left:${xs[2]}px;top:${H - 22}px">✕ P₃ 弃票（仅接收）</div>`;
+        addPill(W / 2, 15, b.labelTex, b.color);
+      } else if (b.mode === 'local') {
+        const colList = ['#5a833c', '#bd622e', '#be3434', '#744f8e'];
+        [1, 2, 3, 4].forEach(id => {
+          const x = xs[id - 1];
+          const isOmitted = (b.omitted || []).includes(id);
+          const col = colList[id - 1];
+          if (isOmitted) {
+            ov += `<div class="bus-omit-badge" style="left:${x}px;top:${H - 24}px">仅排序不签票</div>`;
+          } else {
+            out += `<path d="M ${x - 24} ${yB - 2} Q ${x} 54 ${x + 24} ${yB - 4}" fill="none" stroke="${col}" stroke-width="2.1" stroke-dasharray="4 3" opacity="0.82" marker-end="url(#arr-p${id})"/>`;
+          }
+        });
+        addPill(W / 2, 24, b.labelTex, b.color);
+      }
+
+      svg.innerHTML = defs + out;
+      overlays.innerHTML = ov;
+    }
+
+    function openDrawer(actorId) {
+      state.drawerActor = actorId;
+      const steps = getSteps();
+      const st = steps[state.step];
+      const actorMeta = ACTORS[actorId - 1];
+      const aData = st.actors[actorId - 1];
+
+      document.getElementById('drawer-sub').innerHTML = `${st.short} · ${rich(aData.role)}`;
+      document.getElementById('drawer-title').innerHTML = `${tex(actorMeta.sym)} ${actorMeta.name} — 计算与验证公式`;
+
+      const body = document.getElementById('drawer-body');
+      const offChainHidden = state.view === 'chain' && state.step >= 2 && (state.step <= 9 || (state.step === 10 && state.branch === 'close'));
+      const chainBanner = offChainHidden
+        ? `<div style="padding:9px 13px;border-radius:8px;background:#fff8eb;border:1px solid #f0cfa0;color:#8a5318;font-size:14px;font-weight:600">🔒 当前为链上视角：以下公式仅在成员本地链下执行，链上观察者不可见。</div>`
+        : '';
+      body.innerHTML = chainBanner + aData.formulas.map(f => `
+        <div class="alg-box ${f.warn ? 'warn' : (f.plain ? 'plain' : '')}">
+          <h4>${rich(f.title)}</h4>
+          ${f.eqs.map(e => `<div class="alg-eq">${tex(e)}</div>`).join('')}
+          ${f.note ? `<div class="alg-note">${rich(f.note)}</div>` : ''}
+        </div>
+      `).join('');
+
+      document.getElementById('drawer-backdrop').classList.add('open');
+      document.getElementById('drawer').classList.add('open');
+    }
+
+    function closeDrawer() {
+      state.drawerActor = null;
+      document.getElementById('drawer-backdrop').classList.remove('open');
+      document.getElementById('drawer').classList.remove('open');
+    }
+
+    function render() {
+      const steps = getSteps();
+      const st = steps[state.step];
+      const isChainView = state.view === 'chain';
+
+      document.querySelectorAll('.katex-inline').forEach(el => {
+        if (!el.dataset.done) {
+          el.innerHTML = tex(el.dataset.tex);
+          el.dataset.done = '1';
+        }
+      });
+
+      document.getElementById('step-badge').textContent = `${state.step + 1} / ${steps.length}`;
+      document.getElementById('step-title').innerHTML = rich(st.title);
+      document.getElementById('btn-prev').disabled = state.step === 0;
+      document.getElementById('btn-next').disabled = state.step === steps.length - 1;
+      document.getElementById('btn-play').textContent = state.timer ? '⏸ 暂停' : '▶ 自动';
+
+      document.getElementById('b-close').className = state.branch === 'close' ? 'active' : '';
+      document.getElementById('b-punish').className = state.branch === 'punish' ? 'active-danger' : '';
+      document.getElementById('v-god').className = state.view === 'god' ? 'active' : '';
+      document.getElementById('v-chain').className = state.view === 'chain' ? 'active' : '';
+
+      document.getElementById('dots-bar').innerHTML = steps.map((s, idx) => {
+        const cls = idx === state.step
+          ? `active ${state.branch === 'punish' && idx >= 10 ? 'punish-dot' : ''}`
+          : (idx < state.step ? 'done' : '');
+        return `<button class="dot-btn ${cls}" onclick="jumpStep(${idx})">${s.short}</button>`;
+      }).join('');
+
+      const cStrip = document.getElementById('chain-strip');
+      cStrip.className = `chain-strip ${st.chainMode === 'live' ? 'chain-live' : (st.chainMode === 'danger' ? 'chain-danger' : '')}`;
+      const offChainHidden = isChainView && state.step >= 2 && (state.step <= 9 || (state.step === 10 && state.branch === 'close'));
+      const displayChainItems = offChainHidden
+        ? [
+            { text: String.raw`区块 #101：$\mathrm{Tx}_f$（40 币锁定）`, cls: '' },
+            { text: '🔒 链上 0 新交易 · 外部不可见链下余额与交互', cls: 'quiet' }
+          ]
+        : st.chainItems;
+      document.getElementById('chain-slots').innerHTML = displayChainItems.map(it =>
+        `<span class="chain-pill ${it.cls}">${rich(it.text)}</span>`
+      ).join('');
+
+      document.getElementById('actors-grid').innerHTML = ACTORS.map((m, idx) => {
+        const a = st.actors[idx];
+        const cardCls = a.fault ? 'fault' : (a.active ? m.cls : 'dim');
+        const pillBg = a.fault ? '#fde8e8' : (a.active ? '#fff' : '#edf2f7');
+        const pillCol = a.fault ? '#be3434' : (a.active ? m.color : '#64748b');
+
+        let balHtml = '';
+        if (offChainHidden) {
+          balHtml = `<span style="font-size:18px">${tex(String.raw`C(bal_{P_${m.id}})`)}</span><span class="delta-chip delta-cand">隐藏</span>`;
+        } else if (a.overdraft) {
+          balHtml = `${a.bal} <span class="delta-chip delta-neg">超支拦截</span>`;
+        } else if (a.isCandidate && a.delta !== 0) {
+          const target = a.bal + a.delta;
+          const sign = a.delta > 0 ? `+${a.delta}` : `${a.delta}`;
+          balHtml = `${a.bal}→${target} <span class="delta-chip delta-cand">候选 ${sign}</span>`;
+        } else {
+          const dChip = a.delta !== 0
+            ? `<span class="delta-chip ${a.delta > 0 ? 'delta-pos' : 'delta-neg'}">${a.delta > 0 ? '+' + a.delta : a.delta}</span>`
+            : (a.statusLabel ? `<span class="delta-chip ${a.fault ? 'delta-neg' : 'delta-pos'}">${rich(a.statusLabel)}</span>` : '');
+          balHtml = `${a.bal} <span style="font-size:13.5px;font-weight:500;color:var(--muted)">币</span> ${dChip}`;
+        }
+
+        const stepperHtml = (!isChainView && a.stepper) ? `
+          <div class="amt-stepper ${a.overdraft ? 'overdraft' : ''}" onclick="event.stopPropagation()">
+            <span>${a.stepper.label}</span>
+            <div class="stepper-btns">
+              <button class="step-mini" onclick="changeAmt('${a.stepper.key}', -1)">−</button>
+              <span style="min-width:22px;text-align:center;color:var(--ink)">${a.stepper.val}</span>
+              <button class="step-mini" onclick="changeAmt('${a.stepper.key}', 1)">+</button>
+            </div>
+          </div>` : '';
+
+        return `
+          <div class="actor-card ${cardCls}" onclick="openDrawer(${m.id})">
+            <div class="actor-head">
+              <div class="actor-id">
+                <div class="avatar" style="background:${m.color}">${tex(m.sym)}</div>
+                <div class="actor-name">${m.name}</div>
+              </div>
+              <span class="role-pill" style="background:${pillBg};color:${pillCol};border:1px solid ${a.fault ? '#e2a3a3' : (a.active ? m.color + '44' : '#dce3ec')}">${rich(a.role)}</span>
+            </div>
+
+            <div class="bal-box ${a.overdraft ? 'overdraft' : (a.changed ? 'changed' : '')}">
+              <span class="bal-label">${offChainHidden ? '链上可见' : '本地余额'}</span>
+              <div class="bal-num">${balHtml}</div>
+            </div>
+
+            ${stepperHtml}
+
+            <div class="op-block">
+              <div class="fn-row">
+                <span class="fn-chip">${rich(a.fn)}</span>
+                ${a.isNew ? `<span class="new-tag ${a.fault ? 'danger' : ''}">${a.overdraft ? '已拒绝' : '本步变化'}</span>` : '<span style="font-size:12px;color:#8a99ab;font-weight:600">未变化</span>'}
+              </div>
+              <div class="op-line">${offChainHidden ? '链下私密计算（外部不可见）' : rich(a.line)}</div>
+              <div class="op-output">${offChainHidden ? tex(String.raw`\text{仅本地可见}`) : tex(a.outTex)}</div>
+            </div>
+
+            <div class="card-foot">
+              <span>公式详情 →</span>
+            </div>
+          </div>`;
+      }).join('');
+
+      renderBus(st);
+
+      const p = st.pipe;
+      const chip = document.getElementById('pipe-chip');
+      chip.innerHTML = rich(p.chip);
+      chip.className = `pipe-state-chip ${p.hi ? 'moving' : ''}`;
+      document.getElementById('pipe-note').innerHTML = rich(p.note);
+
+      const hiEl = document.getElementById('pipe-hi');
+      if (p.hi) {
+        hiEl.style.opacity = '1';
+        hiEl.style.left = (p.hi[0] * 100).toFixed(2) + '%';
+        hiEl.style.width = ((p.hi[1] - p.hi[0]) * 100).toFixed(2) + '%';
+      } else {
+        hiEl.style.opacity = '0';
+      }
+    }
+
+    function jumpStep(i) {
+      stopPlay();
+      const steps = getSteps();
+      state.step = Math.max(0, Math.min(steps.length - 1, i));
+      render();
+      if (state.drawerActor) openDrawer(state.drawerActor);
+    }
+    function prevStep() { jumpStep(state.step - 1); }
+    function nextStep() { jumpStep(state.step + 1); }
+    function resetAll() {
+      stopPlay();
+      state.m1 = 3; state.m2 = 2; state.m3 = 4; state.m4 = 2; state.m5 = 1;
+      state.step = 0; state.branch = 'close'; state.view = 'god';
+      closeDrawer();
+      render();
+    }
+    function setBranch(b) {
+      state.branch = b;
+      stopPlay();
+      if (state.step === 9) state.step = 10;
+      render();
+      if (state.drawerActor) openDrawer(state.drawerActor);
+    }
+    function setView(v) {
+      state.view = v;
+      render();
+    }
+    function stopPlay() {
+      if (state.timer) { clearInterval(state.timer); state.timer = null; }
+      render();
+    }
+    function togglePlay() {
+      if (state.timer) { stopPlay(); return; }
+      const steps = getSteps();
+      if (state.step >= steps.length - 1) state.step = 0;
+      render();
+      state.timer = setInterval(() => {
+        const cur = getSteps();
+        if (state.step < cur.length - 1) {
+          state.step++;
+          render();
+          if (state.drawerActor) openDrawer(state.drawerActor);
+        } else {
+          stopPlay();
+        }
+      }, 3000);
+      render();
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') nextStep();
+      else if (e.key === 'ArrowLeft') prevStep();
+      else if (e.key === 'Escape') closeDrawer();
+      else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+    });
+    window.addEventListener('resize', () => {
+      const steps = getSteps();
+      renderBus(steps[state.step]);
+    });
+
+    render();
+  </script>
+</body>
+</html>
