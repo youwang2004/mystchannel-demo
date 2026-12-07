@@ -1059,11 +1059,13 @@
         // Customizable Punish Branch! User picks who cheats (`state.cheater`) & which old version (`state.cheatVer`)!
         const ch = state.cheater;
         const chName = ACTORS[ch - 1].name;
+        const honestList = othersOf(ch);
+        const honestTex = honestList.map(id => `P_${id}`).join(',');
+        const honestCn = honestList.map(id => `$P_${id}$`).join('、');
         const maxOld = Math.max(0, lastCommittedRound - 1);
         const oldVer = Math.min(state.cheatVer, maxOld);
         const oldBal = committedStates[oldVer] || b0;
         const noOlderState = lastCommittedRound === 0;
-        const extractor = ch === 1 ? 2 : 1; // Honest party who extracts y_{cheater}
         const chRemain = finalBal[ch - 1];
         const zeroPenalty = chRemain === 0;
         const stealGain = oldBal[ch - 1] - chRemain;
@@ -1081,8 +1083,8 @@
           banner: noOlderState
             ? [{ cls: 'bc-warn', tagCls: 'bt-warn', tag: '无旧态可发', text: `当前有效已提交批次为 0，通道仍停留在初态 $ID.st_0$，不存在过期旧版本` }]
             : [
-                { cls: 'bc-warn', tagCls: 'bt-warn', tag: `作恶方 P${ch}`, text: `$P_${ch}$ 试图用旧版 $ID.st_${oldVer}=(${oldBal.join(',')})$ 覆盖最新态 $ID.st_${lastCommittedRound}=(${finalBal.join(',')})$（${stealGain > 0 ? `企图多占 ${stealGain} 币` : '甚至旧额未更多仍触发违约'}）` },
-                { cls: 'bc-prep', tagCls: 'bt-navy', tag: '暴露铁证', text: `适配正式签名 $\\sigma_${ch}$ 上链即公开 $S_1=\\widetilde S_1 y_${ch}^{-1}$，其余三方在时间锁 $\\Delta$ 内截获` }
+                { cls: 'bc-warn', tagCls: 'bt-warn', tag: `作恶方 P${ch}`, text: `$P_${ch}$ 试图用旧版 $ID.st_${oldVer}=(${oldBal.join(',')})$ 覆盖最新态 $ID.st_${lastCommittedRound}=(${finalBal.join(',')})$（${stealGain > 0 ? `企图多占 ${stealGain} 币` : '旧额未更多仍构成违约'}）` },
+                { cls: 'bc-prep', tagCls: 'bt-navy', tag: '全员截获铁证', text: `适配正式签名 $\\sigma_${ch}$ 上链即公开 $S_1=\\widetilde S_1 y_${ch}^{-1}$，其余三方（${honestCn}）均持有历史预签名，皆可在时间锁 $\\Delta$ 内独立反击` }
               ],
           chainMode: 'danger',
           chainItems: [
@@ -1090,18 +1092,18 @@
             { text: String.raw`区块 #205：$P_${ch}$ 发布旧 $[\mathrm{Tx}_c^{(${oldVer})}]$（暴露 $\sigma_${ch}$）`, cls: 'danger-tx' }
           ],
           bus: { mode: 'up-chain', senders: [ch], labelTex: String.raw`\text{上链至 }\mathcal B:\ P_${ch}\ \text{偷发 }([\mathrm{Tx}_c^{(${oldVer})}],\ \sigma_${ch})`, color: '#be3434', dashed: false },
-          pipe: { hiCol: null, halted: true, chip: `旧态争议（P${ch} 作恶）`, note: String.raw`$P_${ch}$ 发布过期版本 $[\mathrm{Tx}_c^{(${oldVer})}]$ 触发时间锁 $\Delta$，可在顶部自由切换任意作恶方与旧版本。` },
+          pipe: { hiCol: null, halted: true, chip: `旧态争议（P${ch} 作恶）`, note: String.raw`$P_${ch}$ 发布过期版本 $[\mathrm{Tx}_c^{(${oldVer})}]$ 触发时间锁 $\Delta$，其余三方皆可截获 $\sigma_${ch}$。` },
           actors: [1, 2, 3, 4].map(i => ({
             active: true, fault: i === ch,
-            role: i === ch ? `作恶发旧态 v${oldVer}` : (i === extractor ? '截获并准备反击' : '链上监测截获'),
+            role: i === ch ? `作恶发旧态 v${oldVer}` : '截获并准备提取',
             bal: finalBal[i - 1], delta: 0, changed: i === ch,
             fn: i === ch ? String.raw`$\mathrm{BRAS.Adapt}$` : '链上观察', isNew: true,
-            line: i === ch ? String.raw`用 $y_${ch}$ 适配旧版 $[\mathrm{Tx}_c^{(${oldVer})}]$ 预签名并抢发上链` : String.raw`监测到 $P_${ch}$ 发布旧提交，截获正式签名 $\sigma_${ch}$`,
+            line: i === ch ? String.raw`用 $y_${ch}$ 适配旧版 $[\mathrm{Tx}_c^{(${oldVer})}]$ 预签名并抢发上链` : String.raw`监测到 $P_${ch}$ 发布旧提交，取出本地预签名 $\widehat\sigma_${ch}$ 准备提取`,
             outTex: i === ch ? String.raw`([\mathrm{Tx}_c^{(${oldVer})}],\ \sigma_${ch})\to\mathcal B` : String.raw`\text{截获 }(\sigma_${ch},[\mathrm{Tx}_c^{(${oldVer})}])`,
             myEqs: i === 1 ? (ch === 1
               ? [String.raw`\sigma_1\leftarrow\mathrm{BRAS.Adapt}(\mathcal{Y},[\mathrm{Tx}_c^{(${oldVer})}],(Y_1,y_1),\widehat\sigma_1)`, String.raw`S_1=\widetilde S_1 y_1^{-1}\ \text{已暴露至链上}`]
               : [String.raw`\text{我监测到 }P_${ch}\text{ 偷发旧态 }[\mathrm{Tx}_c^{(${oldVer})}]`, String.raw`\text{取出本地旧预签名 }\widehat\sigma_${ch}\text{ 准备提取 }y_${ch}`]) : null,
-            formulas: [{ title: i === ch ? String.raw`$P_${ch}$　$\mathrm{BRAS.Adapt}$` : `$P_${i}$ 链上截获`, warn: i === ch, eqs: i === ch ? [String.raw`\sigma_${ch}\leftarrow\mathrm{BRAS.Adapt}(\mathcal{Y},[\mathrm{Tx}_c^{(${oldVer})}],(Y_${ch},y_${ch}),\widehat\sigma_${ch})`, String.raw`S_1=\widetilde S_1 y_${ch}^{-1},\ S_3=\widetilde S_3 y_${ch}`] : [String.raw`\mathcal B\to P_${i}:\ (\sigma_${ch},[\mathrm{Tx}_c^{(${oldVer})}])`], note: String.raw`在等待期 $\Delta$ 内诚实方可提取 $y_${ch}$ 触发惩罚。` }]
+            formulas: [{ title: i === ch ? String.raw`$P_${ch}$　$\mathrm{BRAS.Adapt}$` : `$P_${i}$ 链上截获`, warn: i === ch, eqs: i === ch ? [String.raw`\sigma_${ch}\leftarrow\mathrm{BRAS.Adapt}(\mathcal{Y},[\mathrm{Tx}_c^{(${oldVer})}],(Y_${ch},y_${ch}),\widehat\sigma_${ch})`, String.raw`S_1=\widetilde S_1 y_${ch}^{-1},\ S_3=\widetilde S_3 y_${ch}`] : [String.raw`\mathcal B\to P_${i}:\ (\sigma_${ch},[\mathrm{Tx}_c^{(${oldVer})}])`], note: String.raw`所有诚实成员本地均保存了 $\widehat\sigma_${ch}$，任何一人发现即可在 $\Delta$ 内提取 $y_${ch}$。` }]
           }))
         });
 
@@ -1109,12 +1111,12 @@
           short: '提取罚没',
           roundFocus: Math.max(1, lastCommittedRound),
           title: zeroPenalty
-            ? String.raw`异常惩罚（二）：$P_${extractor}$ 提取 $y_${ch}$ 拦截旧态（$P_${ch}$ 余额为 0，无额外可罚没）`
-            : String.raw`异常惩罚（二）：$P_${extractor}$ 提取 $y_${ch}$ 上链 $\mathrm{Tx}_p^{${ch}}$，没收 $P_${ch}$ 剩余 ${chRemain} 币平分`,
+            ? String.raw`异常惩罚（二）：其余三方均可提取 $y_${ch}$ 拦截旧态（$P_${ch}$ 余额为 0，无可罚）`
+            : String.raw`异常惩罚（二）：其余三方均可提取 $y_${ch}$ 上链 $\mathrm{Tx}_p^{${ch}}$，没收 $P_${ch}$ 剩余 ${chRemain} 币`,
           banner: zeroPenalty
-            ? [{ cls: 'bc-warn', tagCls: 'bt-warn', tag: '零余额边界', text: `$P_${extractor}$ 提取 $y_${ch}$ 成功拦截旧态并保住诚实方余额；但 $P_${ch}$ 当前余额本为 0，无额外资金可罚没（零成本作恶边界）` }]
+            ? [{ cls: 'bc-warn', tagCls: 'bt-warn', tag: '零余额边界', text: `${honestCn} 任一成员均可提取 $y_${ch}$ 拦截旧态并保住诚实方余额；但 $P_${ch}$ 当前余额本为 0，无额外资金可罚没` }]
             : [
-                { cls: 'bc-com', tagCls: 'bt-com', tag: `提取反击 P${extractor}`, text: `$P_${extractor}$ 计算 $y_${ch}=\\widetilde S_1 S_1^{-1}$ 签发惩罚交易 $\\mathrm{Tx}_p^{${ch}}$ 抢花 ${total} 币共同池` },
+                { cls: 'bc-com', tagCls: 'bt-com', tag: '任一诚实方可提取', text: `${honestCn} 均持有历史预签名 $\\widehat\\sigma_${ch}$，皆可独立算得 $y_${ch}=\\widetilde S_1 S_1^{-1}$ 并签发 $\\mathrm{Tx}_p^{${ch}}$（先上链者即生效，无单点依赖）` },
                 { cls: 'bc-prep', tagCls: 'bt-navy', tag: '惩罚分配', text: `三名诚实方全额保留最新余额，仅没收 $P_${ch}$ 当前剩余 ${chRemain} 币按 $${shareTex}$ 平分，总额 ${total} 守恒` }
               ],
           chainMode: 'live',
@@ -1124,25 +1126,25 @@
               ? { text: `区块 #206：$\\mathrm{Tx}_p^{${ch}}$ 追回诚实终态 $(${finalBal.join(', ')})$（$P_${ch}$ 余额为 0 无额外罚没）`, cls: 'new-tx' }
               : { text: `区块 #206：$\\mathrm{Tx}_p^{${ch}}$ 生效 → 保留诚实方余额，没收 $P_${ch}$ 剩余 ${chRemain} 币各分 $${shareTex}$`, cls: 'new-tx' }
           ],
-          bus: { mode: 'up-chain', senders: [extractor], labelTex: String.raw`\text{上链至 }\mathcal B:\ P_${extractor}\ \text{提取 }y_${ch}=\widetilde S_1 S_1^{-1}\ \to\ \mathrm{Tx}_p^{${ch}}`, color: '#176b64', dashed: false },
-          pipe: { hiCol: null, chip: zeroPenalty ? '拦截成功（无可罚余额）' : `罚没 P${ch} 完成`, note: zeroPenalty ? `已阻止 $P_${ch}$ 赖账并保住诚实方全部资金；因 $P_${ch}$ 余额已归零，无法产生额外罚金。` : `诚实三方原余额全额保住，仅没收 $P_${ch}$ 当前剩余 ${chRemain} 币平分，总额 ${total} 守恒。` },
+          bus: { mode: 'up-chain', senders: honestList, labelTex: String.raw`\text{任一诚实方 }(${honestTex})\text{ 均可提取 }y_${ch}=\widetilde S_1 S_1^{-1}\ \to\ \mathrm{Tx}_p^{${ch}}\text{ 上链}`, color: '#176b64', dashed: false },
+          pipe: { hiCol: null, chip: zeroPenalty ? '拦截成功（无可罚余额）' : `罚没 P${ch} 完成`, note: zeroPenalty ? `任一诚实方均可提取 $y_${ch}$ 阻断赖账；因 $P_${ch}$ 余额已归零，无法产生额外罚金。` : `其余三方均可独立提取 $y_${ch}$ 触发惩罚，诚实方原余额全额保住并平分 $P_${ch}$ 剩余 ${chRemain} 币。` },
           actors: [1, 2, 3, 4].map(i => {
             const finalVal = i === ch ? 0 : finalBal[i - 1] + shareNum;
             return {
               active: true, fault: i === ch,
-              role: i === ch ? (zeroPenalty ? '赖账被拦截' : `罚没剩余 ${chRemain} 币`) : (i === extractor ? String.raw`提取 $y_${ch}$ 罚没` : (zeroPenalty ? '保住原余额' : '原额+分得罚金')),
+              role: i === ch ? (zeroPenalty ? '赖账被拦截' : `罚没剩余 ${chRemain} 币`) : (zeroPenalty ? String.raw`可提取 $y_${ch}$ 拦截` : String.raw`可提取 $y_${ch}$ / 分罚金`),
               bal: fmtBal(finalVal), delta: 0, changed: true,
               statusLabel: i === ch ? (zeroPenalty ? '无余可罚' : `-${chRemain} 罚没`) : (zeroPenalty ? '全额保住' : `$+${shareTex}$`),
-              fn: i === ch ? String.raw`触发条件 $\varrho_{P_${ch}}$` : (i === extractor ? String.raw`$\mathrm{BRAS.Ext}$ · $\mathrm{Sign}$` : '保原额并均分罚金'),
+              fn: i === ch ? String.raw`触发条件 $\varrho_{P_${ch}}$` : String.raw`$\mathrm{BRAS.Ext}$ · $\mathrm{Sign}$`,
               isNew: true,
               line: i === ch
                 ? (zeroPenalty ? '旧态被拦截，但最新余额本为 0，无额外损失' : `见证 $y_${ch}$ 泄露，当前剩余 ${chRemain} 币被全额没收`)
-                : `保留最新余额 ${finalBal[i - 1]} 币` + (zeroPenalty ? '（全额保住）' : `，另分得 $P_${ch}$ 罚没款 $${shareTex}$`),
-              outTex: i === ch ? String.raw`bal_{P_${ch}}: ${chRemain}\to 0` : (zeroPenalty ? String.raw`b_{P_${i}}=${finalBal[i - 1]}` : String.raw`b_{P_${i}}=${finalBal[i - 1]}+${shareTex}=${fmtBal(finalVal)}`),
+                : `独立提取 $y_${ch}$ 并可签发 $\\mathrm{Tx}_p^{${ch}}$；保留 ${finalBal[i - 1]} 币` + (zeroPenalty ? '' : `并分得 $${shareTex}$`),
+              outTex: i === ch ? String.raw`bal_{P_${ch}}: ${chRemain}\to 0` : (zeroPenalty ? String.raw`y_${ch}=\widetilde S_1 S_1^{-1},\ b_{P_${i}}=${finalBal[i - 1]}` : String.raw`y_${ch}=\widetilde S_1 S_1^{-1},\ b_{P_${i}}=${finalBal[i - 1]}+${shareTex}=${fmtBal(finalVal)}`),
               myEqs: i === 1 ? (ch === 1
-                ? [String.raw`y_1=\widetilde S_1 S_1^{-1}\ \text{已被 }P_${extractor}\text{ 提取}`, String.raw`bal_{P_1}: ${chRemain}\to 0`]
+                ? [String.raw`y_1=\widetilde S_1 S_1^{-1}\ \text{已被其余诚实方提取}`, String.raw`bal_{P_1}: ${chRemain}\to 0`]
                 : [String.raw`y_${ch}=\widetilde S_1 S_1^{-1},\quad [\mathrm{Tx}_p^{${ch}}].\sigma\leftarrow\mathrm{Sign}(y_${ch},[\mathrm{Tx}_p^{${ch}}])`, zeroPenalty ? String.raw`b_{P_1}=${finalBal[0]}\ (\text{保住原额})` : String.raw`b_{P_1}=${finalBal[0]}+${shareTex}=${fmtBal(finalVal)}`]) : null,
-              formulas: [{ title: String.raw`$\mathrm{BRAS.Ext}$ 与惩罚分配`, eqs: [String.raw`y_${ch}=\widetilde S_1 S_1^{-1}`, String.raw`[\mathrm{Tx}_p^{${ch}}].\sigma\leftarrow\mathrm{Sign}(y_${ch},[\mathrm{Tx}_p^{${ch}}])`, String.raw`b_{P_j}^{\mathrm{final}}=bal_{P_j}+\frac{bal_{P_${ch}}}{3}=${finalBal[i - 1]}+${shareTex}\quad(\sum=${total})`], note: '诚实方已得货款不被倒扣，仅没收作恶方当前剩余通道余额。' }]
+              formulas: [{ title: String.raw`$\mathrm{BRAS.Ext}$ 与惩罚分配`, eqs: [String.raw`y_${ch}=\mathrm{BRAS.Ext}(Y_${ch},\widehat\sigma_${ch},\sigma_${ch})=\widetilde S_1 S_1^{-1}`, String.raw`[\mathrm{Tx}_p^{${ch}}].\sigma\leftarrow\mathrm{Sign}(y_${ch},[\mathrm{Tx}_p^{${ch}}])`, String.raw`b_{P_j}^{\mathrm{final}}=bal_{P_j}+\frac{bal_{P_${ch}}}{3}=${finalBal[i - 1]}+${shareTex}\quad(\sum=${total})`], note: '所有诚实方均持有相同历史预签名，任一人在 Δ 内率先广播惩罚交易即可完成罚没，避免单点依赖。' }]
             };
           })
         });
